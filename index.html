@@ -276,7 +276,7 @@ function solveBondConstraints(){
    const center=group.reduce((p,a)=>p.add(new THREE.Vector3(a.x,a.y,a.z||0)),new THREE.Vector3()).multiplyScalar(1/group.length);
    anchors.push({group,center});
   }
- for(let pass=0;pass<20;pass++){
+ for(let pass=0;pass<5;pass++){
   for(const b of bonds){
    if(!b.constrain)continue;
    const pa=new THREE.Vector3(b.a.x,b.a.y,b.a.z||0),pb=new THREE.Vector3(b.b.x,b.b.y,b.b.z||0);
@@ -310,7 +310,7 @@ function solveBondConstraints(){
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,1,0));
     axis.normalize();
-    const step=THREE.MathUtils.clamp(error*.28,-.16,.16);
+    const step=THREE.MathUtils.clamp(error*.12,-.08,.08);
     const q1=new THREE.Quaternion().setFromAxisAngle(axis,step);
     const q2=new THREE.Quaternion().setFromAxisAngle(axis,-step);
     const r1=u.clone().applyQuaternion(q1).multiplyScalar(l1);
@@ -319,7 +319,7 @@ function solveBondConstraints(){
     addCorrection(n2,r2.sub(v2));
    }
    for(const [atom,entry] of corrections){
-    const delta=entry.delta.multiplyScalar(.42/entry.count);
+    const delta=entry.delta.multiplyScalar(.28/entry.count);
     atom.x+=delta.x;atom.y+=delta.y;atom.z=(atom.z||0)+delta.z;
     atom.group.position.set(atom.x,atom.y,atom.z);
    }
@@ -343,6 +343,24 @@ function solveBondConstraints(){
    b.b.group.position.set(b.b.x,b.b.y,b.b.z);
   }
  }
+  // Enforce exact linear geometry for two-coordinate centers such as each
+  // carbon in acetylene (one C≡C bond and one C-H bond).
+  for(const center of atoms){
+   const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
+   if(links.length!==2||idealAngle(center,links[0],links[1])<179.9)continue;
+   const c=new THREE.Vector3(center.x,center.y,center.z||0);
+   const n1=links[0].a===center?links[0].b:links[0].a;
+   const n2=links[1].a===center?links[1].b:links[1].a;
+   const p1=new THREE.Vector3(n1.x,n1.y,n1.z||0).sub(c),p2=new THREE.Vector3(n2.x,n2.y,n2.z||0).sub(c);
+   const l1=p1.length(),l2=p2.length();
+   if(l1<.001||l2<.001)continue;
+   let axis=p1.clone().normalize().sub(p2.clone().normalize());
+   if(axis.lengthSq()<.001)axis.copy(p1).normalize();
+   else axis.normalize();
+   const q1=c.clone().addScaledVector(axis,l1),q2=c.clone().addScaledVector(axis,-l2);
+   n1.x=q1.x;n1.y=q1.y;n1.z=q1.z;n1.group.position.copy(q1);
+   n2.x=q2.x;n2.y=q2.y;n2.z=q2.z;n2.group.position.copy(q2);
+  }
   // Remove net translation caused by the constraint solver.
   for(const {group,center} of anchors){
    const now=group.reduce((p,a)=>p.add(new THREE.Vector3(a.x,a.y,a.z||0)),new THREE.Vector3()).multiplyScalar(1/group.length);
