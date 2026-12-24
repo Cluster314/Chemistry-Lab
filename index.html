@@ -545,7 +545,8 @@ function chemistryAssessment(list){
 function updateUI(){
  document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
  const list=selected?connected(selected):[];
- const formulaGroup=selected&&ionicMode?ionicGroup(selected):list;\n  document.getElementById('formula').textContent=selected?formula(formulaGroup,ionicMode&&!!selected.charge):'—';
+ const formulaGroup=selected&&ionicMode?ionicGroup(selected):list;
+  document.getElementById('formula').textContent=selected?formula(formulaGroup,ionicMode&&!!selected.charge):'—';
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
