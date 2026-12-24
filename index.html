@@ -195,7 +195,7 @@ function applyIonicForces(){
   const a=charged[i],b=charged[j],ra=componentOf.get(a),rb=componentOf.get(b);
   if(ra===rb)continue;
   const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0)),r=delta.length()||.001,dir=delta.multiplyScalar(1/r);
-  const min=atomRadius(a)+atomRadius(b)+.24;
+  const min=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
   // Coulomb-like attraction/repulsion, with a firm short-range exclusion.
   const chargeForce=.075*a.charge*b.charge/(r*r+.3);
   // The contact term must point away from the other atom, opposite the
