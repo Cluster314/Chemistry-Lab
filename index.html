@@ -249,7 +249,7 @@ function rebuildBondVisual(b){
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(b.order)));
  for(let i=0;i<rodCount;i++){
   const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:b.order%1!==0&&i===rodCount-1,opacity:b.order%1!==0&&i===rodCount-1?.48:1});
-  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1,12),material);line.add(rod);
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1,12),material);line.add(rod);
  }
  b.line=line;atomGroup.add(line);updateBond(b);
 }
@@ -266,7 +266,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(order)));
  for(let i=0;i<rodCount;i++){
   const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:order%1!==0&&i===rodCount-1,opacity:order%1!==0&&i===rodCount-1?.48:1});
-  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1,12),material);line.add(rod);
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1,12),material);line.add(rod);
  }
  atomGroup.add(line);const bond={a,b,line,order,constrain};bonds.push(bond);a.bonded.push(b);b.bonded.push(a);if(constrain)solveBondConstraints();updateBond(bond);return true;
 }
@@ -283,7 +283,7 @@ function updateBond(b){
  if(view.lengthSq()<1e-6)view.set(1,0,0).addScaledVector(direction,-direction.x);
  view.normalize().applyQuaternion(b.line.quaternion.clone().invert());
  b.line.children.forEach((rod,i)=>{
-  const offset=(i-(b.line.children.length-1)/2)*.11;
+  const offset=(i-(b.line.children.length-1)/2)*.2;
   rod.position.set(view.x*offset,0,view.z*offset);
   rod.scale.set(1,gap,1);
  });
