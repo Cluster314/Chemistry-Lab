@@ -276,7 +276,7 @@ function solveBondConstraints(){
    const center=group.reduce((p,a)=>p.add(new THREE.Vector3(a.x,a.y,a.z||0)),new THREE.Vector3()).multiplyScalar(1/group.length);
    anchors.push({group,center});
   }
- for(let pass=0;pass<5;pass++){
+ for(let pass=0;pass<20;pass++){
   for(const b of bonds){
    if(!b.constrain)continue;
    const pa=new THREE.Vector3(b.a.x,b.a.y,b.a.z||0),pb=new THREE.Vector3(b.b.x,b.b.y,b.b.z||0);
@@ -310,7 +310,7 @@ function solveBondConstraints(){
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,1,0));
     axis.normalize();
-    const step=THREE.MathUtils.clamp(error*.12,-.08,.08);
+    const step=THREE.MathUtils.clamp(error*.28,-.16,.16);
     const q1=new THREE.Quaternion().setFromAxisAngle(axis,step);
     const q2=new THREE.Quaternion().setFromAxisAngle(axis,-step);
     const r1=u.clone().applyQuaternion(q1).multiplyScalar(l1);
@@ -319,7 +319,7 @@ function solveBondConstraints(){
     addCorrection(n2,r2.sub(v2));
    }
    for(const [atom,entry] of corrections){
-    const delta=entry.delta.multiplyScalar(.28/entry.count);
+    const delta=entry.delta.multiplyScalar(.42/entry.count);
     atom.x+=delta.x;atom.y+=delta.y;atom.z=(atom.z||0)+delta.z;
     atom.group.position.set(atom.x,atom.y,atom.z);
    }
