@@ -129,21 +129,42 @@ function def(s){return elements.find(e=>e.s===s)}
 function addAtom(s,x=0,y=0,z=0){const e=def(s);if(!e)return;const g=new THREE.Group();const geo=new THREE.SphereGeometry(e.r,40,32);const mat=new THREE.MeshPhysicalMaterial({color:e.c,metalness:.08,roughness:.19,clearcoat:1,clearcoatRoughness:.08});const mesh=new THREE.Mesh(geo,mat);mesh.userData.atomId=nextId;g.add(mesh);const glow=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.035,32,24),new THREE.MeshBasicMaterial({color:e.c,transparent:true,opacity:.07,side:THREE.BackSide}));g.add(glow);g.position.set(x,y,z);g.userData.atomId=nextId;atomGroup.add(g);const ring=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.13,24,18),new THREE.MeshBasicMaterial({color:0x42e6b5,wireframe:true,transparent:true,opacity:.72}));ring.visible=false;g.add(ring);const a={id:nextId++,s,x,y,z,group:g,mesh,ring,bonded:[],charge:0,electrons:e.z,vx:0,vy:0,vz:0,chargeBadge:null};atoms.push(a);select(a);if(autoBond&&!ionicMode)tryAutoBond(a);updateUI();return a}
 function updateChargeBadge(a){if(a.chargeBadge){a.group.remove(a.chargeBadge);a.chargeBadge.material.map?.dispose();a.chargeBadge.material.dispose();a.chargeBadge=null}if(!a.charge)return;const c=document.createElement('canvas');c.width=128;c.height=128;const x=c.getContext('2d');x.beginPath();x.arc(64,64,55,0,Math.PI*2);x.fillStyle=a.charge>0?'#2868e8':'#13a66f';x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font='bold 66px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText((a.charge>0?'+':'−')+(Math.abs(a.charge)>1?Math.abs(a.charge):''),64,67);const texture=new THREE.CanvasTexture(c),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}),sprite=new THREE.Sprite(material);sprite.scale.set(.58,.58,.58);sprite.position.set(atomRadius(a)*.85,atomRadius(a)*.85,.2);sprite.renderOrder=10;a.group.add(sprite);a.chargeBadge=sprite}
 function setIonCharge(a,q){a.charge=q;a.electrons=def(a.s).z-q;updateChargeBadge(a)}
-function getValenceElectrons(atom){
- const z=def(atom.s)?.z;
- if(!z)return 0;
- let remaining=z;
- for(const capacity of [2,8,8,18,18,32]){
-  const inShell=Math.min(remaining,capacity);
-  if(remaining<=capacity)return inShell;
-  remaining-=capacity;
+const ORBITAL_ORDER=[
+ {name:'1s',n:1,capacity:2},{name:'2s',n:2,capacity:2},{name:'2p',n:2,capacity:6},
+ {name:'3s',n:3,capacity:2},{name:'3p',n:3,capacity:6},{name:'4s',n:4,capacity:2},
+ {name:'3d',n:3,capacity:10},{name:'4p',n:4,capacity:6},{name:'5s',n:5,capacity:2},
+ {name:'4d',n:4,capacity:10},{name:'5p',n:5,capacity:6},{name:'6s',n:6,capacity:2},
+ {name:'4f',n:4,capacity:14},{name:'5d',n:5,capacity:10},{name:'6p',n:6,capacity:6},
+ {name:'7s',n:7,capacity:2},{name:'5f',n:5,capacity:14},{name:'6d',n:6,capacity:10},{name:'7p',n:7,capacity:6}
+];
+const SUPERSCRIPT_DIGITS=['⁰','¹','²','³','⁴','⁵','⁶','⁷','⁸','⁹'];
+function orbitalConfiguration(electronCount){
+ let remaining=Math.max(0,Math.floor(electronCount||0));
+ const occupied=[];
+ for(const orbital of ORBITAL_ORDER){
+  if(!remaining)break;
+  const count=Math.min(remaining,orbital.capacity);
+  occupied.push({...orbital,electrons:count});
+  remaining-=count;
  }
- return 0;
+ return occupied;
+}
+function formatElectronConfiguration(electronCount){
+ return orbitalConfiguration(electronCount).map(o=>o.name+String(o.electrons).split('').map(d=>SUPERSCRIPT_DIGITS[Number(d)]).join('')).join(' ')||'—';
+}
+function valenceShellData(electronCount){
+ const occupied=orbitalConfiguration(electronCount);
+ const shell=occupied.reduce((highest,o)=>Math.max(highest,o.n),0);
+ const orbitals=occupied.filter(o=>o.n===shell);
+ return {shell,electrons:orbitals.reduce((sum,o)=>sum+o.electrons,0),orbitals};
+}
+function getValenceElectrons(atom){
+ return valenceShellData(atom.electrons??def(atom.s)?.z).electrons;
 }
 function ionicTransferLimits(atom){
- const valence=getValenceElectrons(atom);
+ const neutralValence=valenceShellData(def(atom.s)?.z).electrons;
  const target=def(atom.s)?.z===1?2:8;
- return {donate:Math.min(valence,4),accept:Math.min(target-valence,4)};
+ return {donate:neutralValence,accept:Math.max(0,target-neutralValence)};
 }
 function transferElectron(donor,acceptor){
  if(!ionicMode||!donor||!acceptor||donor===acceptor)return false;
@@ -165,7 +186,7 @@ function applyIonicForces(){if(!ionicMode)return;const charged=atoms.filter(a=>a
 function bondValence(a){return bonds.filter(x=>x.a===a||x.b===a).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
-const CHEMISTRY={H:{capacity:1,valenceElectrons:1,lonePairs:0},C:{capacity:4,valenceElectrons:4,lonePairs:0},N:{capacity:3,valenceElectrons:5,lonePairs:1},O:{capacity:2,valenceElectrons:6,lonePairs:2},F:{capacity:1,valenceElectrons:7,lonePairs:3},P:{capacity:5,valenceElectrons:5,lonePairs:1},S:{capacity:6,valenceElectrons:6,lonePairs:2},Cl:{capacity:1,valenceElectrons:7,lonePairs:3},Na:{capacity:0,valenceElectrons:1,lonePairs:0},Mg:{capacity:0,valenceElectrons:2,lonePairs:0}};
+const CHEMISTRY={H:{capacity:1},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Si:{capacity:4}};
 function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
 function isCovalentElement(s){return !['Na','Mg'].includes(s)}
 function idealAngle(center,firstBond=null,secondBond=null){
@@ -482,7 +503,8 @@ function updateUI(){
  const over=list.filter(a=>bondValence(a)>bondCapacity(a));
  v.textContent=over.length?'Needs review':list.length===1?'Single atom':'Bonded structure';v.className='status '+(over.length?'warn':'good');
  const angleReadings=list.flatMap(center=>{const ns=center.bonded.filter(n=>list.includes(n));if(ns.length<2)return[];const vals=[];for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const q=new THREE.Vector3(ns[i].x-center.x,ns[i].y-center.y,(ns[i].z||0)-(center.z||0)).normalize(),w=new THREE.Vector3(ns[j].x-center.x,ns[j].y-center.y,(ns[j].z||0)-(center.z||0)).normalize();vals.push(center.s+': '+(Math.acos(THREE.MathUtils.clamp(q.dot(w),-1,1))*180/Math.PI).toFixed(1)+'°')}return vals});
- document.getElementById('details').textContent=ionicMode?'Ionic mode: '+selected.s+' has '+selected.electrons+' electrons and charge '+(selected.charge>0?'+':'')+selected.charge+'. Opposite charges attract; like charges repel. No covalent noodles are created. This is a simplified educational model.':def(selected.s).n+' #'+selected.id+': covalent capacity '+cap+', used '+used+', remaining '+remaining+'. Connected molecule: '+formula(list)+' ('+list.length+' atoms). Bond angles: '+(angleReadings.length?angleReadings.join(', '):'not enough bonded neighbors to measure')+'. '+chemistryAssessment(list).join(' · ')+' This is a simplified educational model.';
+ const electronCount=selected.electrons??def(selected.s).z,configuration=formatElectronConfiguration(electronCount),valenceData=valenceShellData(electronCount);
+ document.getElementById('details').textContent=ionicMode?'Ionic mode: '+selected.s+' #'+selected.id+' has '+electronCount+' electrons, charge '+(selected.charge>0?'+':'')+selected.charge+'. Electron configuration: '+configuration+'. Valence shell: n='+valenceData.shell+' with '+valenceData.electrons+' electron(s). Opposite charges attract; like charges repel. The force and electron-transfer behavior are still an educational approximation, not a quantum-mechanical calculation.':def(selected.s).n+' #'+selected.id+': electron configuration '+configuration+'. Valence shell: n='+valenceData.shell+' with '+valenceData.electrons+' electron(s). Covalent capacity '+cap+', used '+used+', remaining '+remaining+'. Connected molecule: '+formula(list)+' ('+list.length+' atoms). Bond angles: '+(angleReadings.length?angleReadings.join(', '):'not enough bonded neighbors to measure')+'. '+chemistryAssessment(list).join(' · ')+' Orbital filling follows the Aufbau order for these elements; bonding and geometry remain approximate.';
 }
 function worldPoint(ev){const r=canvas.getBoundingClientRect();pointer.x=((ev.clientX-r.left)/r.width)*2-1;pointer.y=-((ev.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),p=new THREE.Vector3();raycaster.ray.intersectPlane(plane,p);return p}
 function hit(ev){worldPoint(ev);const meshes=atoms.map(a=>a.mesh);const hits=raycaster.intersectObjects(meshes,false);return hits.length?atoms.find(a=>a.id===hits[0].object.userData.atomId):null}
