@@ -339,40 +339,42 @@ function solveBondConstraints(){
    b.a.group.position.set(b.a.x,b.a.y,b.a.z);b.b.group.position.set(b.b.x,b.b.y,b.b.z);
   }
   repelCloseBonds();
-  for(const center of atoms){
-   const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
-   if(links.length<2)continue;
-   const c=new THREE.Vector3(center.x,center.y,center.z||0);
-   const corrections=new Map();
-   const addCorrection=(atom,delta)=>{
-    const entry=corrections.get(atom)||{delta:new THREE.Vector3(),count:0};
-    entry.delta.add(delta);entry.count++;corrections.set(atom,entry);
-   };
-   for(let i=0;i<links.length;i++)for(let j=i+1;j<links.length;j++){
-    const bond1=links[i],bond2=links[j];
-    const n1=bond1.a===center?bond1.b:bond1.a,n2=bond2.a===center?bond2.b:bond2.a;
-    const v1=new THREE.Vector3(n1.x,n1.y,n1.z||0).sub(c),v2=new THREE.Vector3(n2.x,n2.y,n2.z||0).sub(c);
-    const l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
-    const u=v1.clone().normalize(),v=v2.clone().normalize();
-    const current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1));
-    const target=idealAngle(center)*Math.PI/180,error=current-target;
-    if(Math.abs(error)<.001)continue;
-    let axis=new THREE.Vector3().crossVectors(u,v);
-    if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
-    if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,1,0));
-    axis.normalize();
-    const step=THREE.MathUtils.clamp(error*.32,-.3,.3);
-    const q1=new THREE.Quaternion().setFromAxisAngle(axis,step);
-    const q2=new THREE.Quaternion().setFromAxisAngle(axis,-step);
-    const r1=u.clone().applyQuaternion(q1).multiplyScalar(l1);
-    const r2=v.clone().applyQuaternion(q2).multiplyScalar(l2);
-    addCorrection(n1,r1.sub(v1));
-    addCorrection(n2,r2.sub(v2));
-   }
-   for(const [atom,entry] of corrections){
-    const delta=entry.delta.multiplyScalar(.62/entry.count);
-    atom.x+=delta.x;atom.y+=delta.y;atom.z=(atom.z||0)+delta.z;
-    atom.group.position.set(atom.x,atom.y,atom.z);
+  if(!ionicMode){
+   for(const center of atoms){
+    const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
+    if(links.length<2)continue;
+    const c=new THREE.Vector3(center.x,center.y,center.z||0);
+    const corrections=new Map();
+    const addCorrection=(atom,delta)=>{
+     const entry=corrections.get(atom)||{delta:new THREE.Vector3(),count:0};
+     entry.delta.add(delta);entry.count++;corrections.set(atom,entry);
+    };
+    for(let i=0;i<links.length;i++)for(let j=i+1;j<links.length;j++){
+     const bond1=links[i],bond2=links[j];
+     const n1=bond1.a===center?bond1.b:bond1.a,n2=bond2.a===center?bond2.b:bond2.a;
+     const v1=new THREE.Vector3(n1.x,n1.y,n1.z||0).sub(c),v2=new THREE.Vector3(n2.x,n2.y,n2.z||0).sub(c);
+     const l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
+     const u=v1.clone().normalize(),v=v2.clone().normalize();
+     const current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1));
+     const target=idealAngle(center)*Math.PI/180,error=current-target;
+     if(Math.abs(error)<.001)continue;
+     let axis=new THREE.Vector3().crossVectors(u,v);
+     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
+     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,1,0));
+     axis.normalize();
+     const step=THREE.MathUtils.clamp(error*.32,-.3,.3);
+     const q1=new THREE.Quaternion().setFromAxisAngle(axis,step);
+     const q2=new THREE.Quaternion().setFromAxisAngle(axis,-step);
+     const r1=u.clone().applyQuaternion(q1).multiplyScalar(l1);
+     const r2=v.clone().applyQuaternion(q2).multiplyScalar(l2);
+     addCorrection(n1,r1.sub(v1));
+     addCorrection(n2,r2.sub(v2));
+    }
+    for(const [atom,entry] of corrections){
+     const delta=entry.delta.multiplyScalar(.62/entry.count);
+     atom.x+=delta.x;atom.y+=delta.y;atom.z=(atom.z||0)+delta.z;
+     atom.group.position.set(atom.x,atom.y,atom.z);
+    }
    }
   }
  }
