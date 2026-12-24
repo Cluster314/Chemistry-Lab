@@ -495,6 +495,20 @@ function dropBondCircle(target,sourceId){
 function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
 function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
 function disconnectAtom(a){const attached=bonds.filter(b=>b.a===a||b.b===a);attached.forEach(b=>{b.line.parent?.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a)});bonds=bonds.filter(b=>!attached.includes(b));select(a);updateUI();notify(attached.length?`Disconnected ${a.s} from ${attached.length} bond${attached.length===1?'':'s'}`:'Atom has no bonds to disconnect')}
+function ionicGroup(start){
+ const members=new Set(connected(start)),queue=[...members];
+ if(!start.charge)return [...members];
+ while(queue.length){
+  const current=queue.shift();
+  for(const candidate of atoms){
+   if(members.has(candidate)||!candidate.charge||!current.charge||Math.sign(candidate.charge)===Math.sign(current.charge))continue;
+   const distance=Math.hypot(candidate.x-current.x,candidate.y-current.y,(candidate.z||0)-(current.z||0));
+   if(distance>6)continue;
+   connected(candidate).forEach(atom=>{if(!members.has(atom)){members.add(atom);queue.push(atom)}});
+  }
+ }
+ return [...members];
+}
 function formula(list,ionic=false){
  const counts={};list.forEach(a=>counts[a.s]=(counts[a.s]||0)+1);
  let symbols=Object.keys(counts);
@@ -531,7 +545,7 @@ function chemistryAssessment(list){
 function updateUI(){
  document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
  const list=selected?connected(selected):[];
- document.getElementById('formula').textContent=selected?(ionicMode?formula(atoms,true):formula(list)):'—';
+ const formulaGroup=selected&&ionicMode?ionicGroup(selected):list;\n  document.getElementById('formula').textContent=selected?formula(formulaGroup,ionicMode&&!!selected.charge):'—';
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
