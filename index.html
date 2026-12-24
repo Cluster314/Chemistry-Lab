@@ -277,14 +277,16 @@ function updateBond(b){
  const start=aPos.clone().addScaledVector(direction,atomRadius(b.a)),end=bPos.clone().addScaledVector(direction,-atomRadius(b.b));
  b.line.position.copy(start.add(end).multiplyScalar(.5));
  b.line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
- // Place parallel bond rods across the camera-facing perpendicular direction.
- const view=new THREE.Vector3().subVectors(camera.position,b.line.position);
- view.addScaledVector(direction,-view.dot(direction));
- if(view.lengthSq()<1e-6)view.set(1,0,0).addScaledVector(direction,-direction.x);
- view.normalize().applyQuaternion(b.line.quaternion.clone().invert());
+ // Separate parallel rods along screen-right, projected perpendicular to the bond.
+ camera.updateMatrixWorld();
+ const screenRight=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
+ screenRight.addScaledVector(direction,-screenRight.dot(direction));
+ if(screenRight.lengthSq()<1e-6)screenRight.copy(camera.up).addScaledVector(direction,-camera.up.dot(direction));
+ if(screenRight.lengthSq()<1e-6)screenRight.set(1,0,0).addScaledVector(direction,-direction.x);
+ screenRight.normalize().applyQuaternion(b.line.quaternion.clone().invert());
  b.line.children.forEach((rod,i)=>{
   const offset=(i-(b.line.children.length-1)/2)*.2;
-  rod.position.set(view.x*offset,0,view.z*offset);
+  rod.position.set(screenRight.x*offset,0,screenRight.z*offset);
   rod.scale.set(1,gap,1);
  });
 }
