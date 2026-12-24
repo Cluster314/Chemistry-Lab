@@ -193,6 +193,16 @@ function repelCloseBonds(){
  }
 }
 function solveBondConstraints(){
+  // Preserve each molecule's center while correcting its internal geometry.
+  // This stops repeated bond/angle corrections from translating the whole molecule.
+  const seen=new Set(),anchors=[];
+  for(const atom of atoms){
+   if(seen.has(atom))continue;
+   const group=connected(atom);
+   group.forEach(a=>seen.add(a));
+   const center=group.reduce((p,a)=>p.add(new THREE.Vector3(a.x,a.y,a.z||0)),new THREE.Vector3()).multiplyScalar(1/group.length);
+   anchors.push({group,center});
+  }
  for(let pass=0;pass<5;pass++){
   for(const b of bonds){
    if(!b.constrain)continue;
@@ -260,6 +270,16 @@ function solveBondConstraints(){
    b.b.group.position.set(b.b.x,b.b.y,b.b.z);
   }
  }
+  // Remove net translation caused by the constraint solver.
+  for(const {group,center} of anchors){
+   const now=group.reduce((p,a)=>p.add(new THREE.Vector3(a.x,a.y,a.z||0)),new THREE.Vector3()).multiplyScalar(1/group.length);
+   const shift=center.clone().sub(now);
+   if(shift.lengthSq()<1e-12)continue;
+   for(const atom of group){
+    atom.x+=shift.x;atom.y+=shift.y;atom.z=(atom.z||0)+shift.z;
+    atom.group.position.set(atom.x,atom.y,atom.z);
+   }
+  }
 }
 function chooseBondDirection(center,newAtom){
  const existing=center.bonded.map(n=>new THREE.Vector3(n.x-center.x,n.y-center.y,(n.z||0)-(center.z||0)).normalize());
