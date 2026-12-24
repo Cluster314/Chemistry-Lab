@@ -76,7 +76,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 <section class="panel right">
  <div class="panel-head">Molecule inspector</div>
  <div class="right-content">
-  <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span></div>
+  <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span><div class="actions"><button id="selectMolecule">Select whole molecule</button><button id="selectAtom">Select atom</button></div></div>
   <div class="stat"><label>SELECTED ATOM</label><strong id="selectedAtom">—</strong><div id="atomStats" class="muted" style="margin-top:6px">Choose an atom in the scene.</div></div>
   <div class="stat"><label>COVALENT NEIGHBORS</label><div id="neighbors" class="empty">Select an atom to see nearby atoms it could bond with.</div></div>
   <div class="stat"><label>CONNECTED MOLECULE</label><strong id="atominfo">0</strong><div class="muted" style="margin-top:5px">atoms</div></div>
@@ -111,7 +111,7 @@ const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-4,7,9);worl
 const fill=new THREE.PointLight(0x4c9dff,30,30);fill.position.set(5,-3,6);world.add(fill);
 const floorGrid=new THREE.GridHelper(24,24,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
 const atomGroup=new THREE.Group();world.add(atomGroup);
-let atoms=[],bonds=[],selected=null,autoBond=true,nextId=1,drag=null,rotating=null,hovered=null,chosenBondOrder=1;
+let atoms=[],bonds=[],selected=null,groupSelected=false,autoBond=true,nextId=1,drag=null,rotating=null,hovered=null,chosenBondOrder=1;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
 function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
@@ -139,9 +139,24 @@ function idealAngle(center,firstBond=null,secondBond=null){
  return 109.5;
 }
 function bondDistance(a,b){return atomRadius(a)+atomRadius(b)+NOODLE_LENGTH}
+function rebuildBondVisual(b){
+ if(b.line)atomGroup.remove(b.line);
+ const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(b.order)));
+ for(let i=0;i<rodCount;i++){
+  const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:b.order%1!==0&&i===rodCount-1,opacity:b.order%1!==0&&i===rodCount-1?.48:1});
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1,12),material);line.add(rod);
+ }
+ b.line=line;atomGroup.add(line);updateBond(b);
+}
 function addBond(a,b,order=1,force=false,constrain=true){
- if(a===b||bonds.some(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a)))return false;
- const da=def(a.s),db=def(b.s);
+ if(a===b)return false;
+ const existing=bonds.find(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a));
+ if(existing){
+  if(order<=existing.order)return false;
+  const increase=order-existing.order;
+  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+increase>bondCapacity(a)||bondValence(b)+increase>bondCapacity(b)))return false;
+  existing.order=order;rebuildBondVisual(existing);return true;
+ }
  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+order>bondCapacity(a)||bondValence(b)+order>bondCapacity(b)))return false;
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(order)));
  for(let i=0;i<rodCount;i++){
@@ -318,7 +333,7 @@ function tryAutoBond(a){
  let candidates=atoms.filter(b=>b!==a&&!a.bonded.includes(b)&&Date.now()>=(b.noAutoBondUntil||0)&&bondValence(b)<bondCapacity(b)&&bondValence(a)<bondCapacity(a))
   .map(b=>({b,d:new THREE.Vector3(a.x-b.x,a.y-b.y,(a.z||0)-(b.z||0)).length()})).filter(o=>o.d<2.5).sort((p,q)=>p.d-q.d);
  for(const c of candidates){
-  if(bondValence(a)>=def(a.s).v)break;
+  if(bondValence(a)>=bondCapacity(a))break;
   if(!isCommonPair(a.s,c.b.s))continue;
   const direction=chooseBondDirection(c.b,a),distance=bondDistance(a,c.b),pos=c.b.group.position.clone().addScaledVector(direction,distance);
   a.x=pos.x;a.y=pos.y;a.z=pos.z;a.group.position.copy(pos);
@@ -328,7 +343,8 @@ function tryAutoBond(a){
  }
 }
 function isCommonPair(a,b){const pairs=['H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','P-O','P-H'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
-function select(a){selected=a;atoms.forEach(x=>{if(x.ring)x.ring.visible=x===a});updateUI()}
+function select(a){selected=a;groupSelected=false;atoms.forEach(x=>{if(x.ring)x.ring.visible=x===a});updateUI()}
+function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
 function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
 function disconnectAtom(a){const attached=bonds.filter(b=>b.a===a||b.b===a);attached.forEach(b=>{b.line.parent?.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a)});bonds=bonds.filter(b=>!attached.includes(b));select(a);updateUI();notify(attached.length?`Disconnected ${a.s} from ${attached.length} bond${attached.length===1?'':'s'}`:'Atom has no bonds to disconnect')}
 function formula(list){const counts={};list.forEach(a=>counts[a.s]=(counts[a.s]||0)+1);return Object.keys(counts).sort((a,b)=>['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?counts[s]:'' )).join('')||'—'}
@@ -359,15 +375,19 @@ function updateUI(){
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
  if(!selected){v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';neighborBox.textContent='Select an atom to see nearby atoms it could bond with.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';return}
  const cap=bondCapacity(selected),used=bondValence(selected),remaining=Math.max(0,cap-used);
- selectedLabel.textContent=selected.s+' #'+selected.id+' · '+def(selected.s).n;
- stats.textContent='Covalent bond capacity: '+cap+' · Used: '+used+' · Remaining: '+remaining;
- const near=atoms.filter(other=>other!==selected&&!selected.bonded.includes(other)&&isCovalentElement(selected.s)&&isCovalentElement(other.s)&&isCommonPair(selected.s,other.s)&&bondValence(other)<bondCapacity(other)&&new THREE.Vector3(selected.x-other.x,selected.y-other.y,(selected.z||0)-(other.z||0)).length()<4.2).sort((a,b)=>new THREE.Vector3(selected.x-a.x,selected.y-a.y,(selected.z||0)-(a.z||0)).length()-new THREE.Vector3(selected.x-b.x,selected.y-b.y,(selected.z||0)-(b.z||0)).length());
+ selectedLabel.textContent=groupSelected?'Whole molecule · '+formula(list):selected.s+' #'+selected.id+' · '+def(selected.s).n;
+ stats.textContent=groupSelected?list.length+' atoms · '+bonds.filter(b=>list.includes(b.a)&&list.includes(b.b)).length+' bonds · Select an individual atom to edit its bonds.':'Covalent bond capacity: '+cap+' · Used: '+used+' · Remaining: '+remaining;
+ document.getElementById('selectMolecule').disabled=!selected;
+ document.getElementById('selectAtom').disabled=!selected||!groupSelected;
+ const near=groupSelected?[]:atoms.filter(other=>other!==selected&&isCovalentElement(selected.s)&&isCovalentElement(other.s)&&isCommonPair(selected.s,other.s)&&new THREE.Vector3(selected.x-other.x,selected.y-other.y,(selected.z||0)-(other.z||0)).length()<4.2).sort((a,b)=>new THREE.Vector3(selected.x-a.x,selected.y-a.y,(selected.z||0)-(a.z||0)).length()-new THREE.Vector3(selected.x-b.x,selected.y-b.y,(selected.z||0)-(b.z||0)).length());
  neighborBox.innerHTML='';
+ if(groupSelected){const msg=document.createElement('div');msg.className='empty';msg.textContent='Whole molecule selected. Click an atom in the 3D scene or press “Select atom” to inspect and edit its individual bonds.';neighborBox.appendChild(msg)}else{
  const controls=document.createElement('div');controls.style.cssText='display:flex;gap:5px;flex-wrap:wrap;margin:0 0 9px';
  [1,2,3].forEach(order=>{const btn=document.createElement('button');btn.textContent=['Single','Double','Triple'][order-1];btn.classList.toggle('active',chosenBondOrder===order);btn.onclick=()=>{chosenBondOrder=order;updateUI()};controls.appendChild(btn)});
  neighborBox.appendChild(controls);
- if(!near.length){const msg=document.createElement('div');msg.className='empty';msg.textContent='No eligible unbonded covalent neighbors nearby. Move another compatible atom closer.';neighborBox.appendChild(msg)}
- near.forEach(other=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 0;border-top:1px solid var(--line)';const label=document.createElement('span');label.textContent=other.s+' #'+other.id+' · '+def(other.s).n;const btn=document.createElement('button');btn.textContent='Bond ×'+chosenBondOrder;btn.disabled=used+chosenBondOrder>cap||bondValence(other)+chosenBondOrder>bondCapacity(other);btn.onclick=()=>{if(addBond(selected,other,chosenBondOrder)){solveBondConstraints();select(selected);notify('Formed '+['single','double','triple'][chosenBondOrder-1]+' bond')}else notify('Not enough covalent bonding capacity for that bond order')};row.append(label,btn);neighborBox.appendChild(row)});
+ if(!near.length){const msg=document.createElement('div');msg.className='empty';msg.textContent='No compatible atoms nearby. Move another compatible atom closer.';neighborBox.appendChild(msg)}
+ near.forEach(other=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 0;border-top:1px solid var(--line)';const label=document.createElement('span');const existing=bonds.find(b=>(b.a===selected&&b.b===other)||(b.a===other&&b.b===selected));const otherRemaining=Math.max(0,bondCapacity(other)-bondValence(other));label.textContent=other.s+' #'+other.id+' · '+(existing?'bond ×'+existing.order+' · upgrade':'unbonded')+' · '+otherRemaining+' left';const btn=document.createElement('button');btn.textContent=existing?'Upgrade ×'+chosenBondOrder:'Bond ×'+chosenBondOrder;const increase=chosenBondOrder-(existing?.order||0);btn.disabled=increase<=0||used+increase>cap||bondValence(other)+increase>bondCapacity(other);btn.onclick=()=>{if(addBond(selected,other,chosenBondOrder)){solveBondConstraints();select(selected);notify((existing?'Upgraded to ':'Formed ')+['single','double','triple'][chosenBondOrder-1]+' bond')}else notify('Not enough covalent bonding capacity for that bond order')};row.append(label,btn);neighborBox.appendChild(row)});
+ }
  const over=list.filter(a=>bondValence(a)>bondCapacity(a));
  v.textContent=over.length?'Needs review':list.length===1?'Single atom':'Bonded structure';v.className='status '+(over.length?'warn':'good');
  const angleReadings=list.flatMap(center=>{const ns=center.bonded.filter(n=>list.includes(n));if(ns.length<2)return[];const vals=[];for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const q=new THREE.Vector3(ns[i].x-center.x,ns[i].y-center.y,(ns[i].z||0)-(center.z||0)).normalize(),w=new THREE.Vector3(ns[j].x-center.x,ns[j].y-center.y,(ns[j].z||0)-(center.z||0)).normalize();vals.push(center.s+': '+(Math.acos(THREE.MathUtils.clamp(q.dot(w),-1,1))*180/Math.PI).toFixed(1)+'°')}return vals});
@@ -380,6 +400,8 @@ function rotateMolecule(group,dx,dy){const cx=group.reduce((n,a)=>n+a.x,0)/group
 canvas.addEventListener('pointermove',ev=>{if(drag){const moved=Math.hypot(ev.clientX-drag.startX,ev.clientY-drag.startY)>5;if(moved&&!drag.longPressed){clearTimeout(drag.timer);drag.dragging=true}if(drag.dragging){const p=worldPoint(ev);const dx=p.x+drag.dx-drag.a.x,dy=p.y+drag.dy-drag.a.y;drag.group.forEach(a=>{a.x+=dx;a.y+=dy;a.group.position.set(a.x,a.y,a.z||0)});bonds.forEach(updateBond);if(autoBond)drag.group.forEach(tryAutoBond)}}if(rotating){const dx=ev.clientX-rotating.lastX,dy=ev.clientY-rotating.lastY;const group=rotating.all?atoms:connected(rotating.a);rotateMolecule(group,dx,dy);rotating.lastX=ev.clientX;rotating.lastY=ev.clientY}});
 canvas.addEventListener('pointerup',()=>{if(drag)clearTimeout(drag.timer);drag=null;rotating=null});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{camera.position.z=Math.max(6,Math.min(24,camera.position.z+e.deltaY*.009));},{passive:true});
 scene.addEventListener('dragover',e=>{e.preventDefault();scene.classList.add('over')});scene.addEventListener('dragleave',()=>scene.classList.remove('over'));scene.addEventListener('drop',e=>{e.preventDefault();scene.classList.remove('over');const s=e.dataTransfer.getData('element');if(s){const r=canvas.getBoundingClientRect();const fake={clientX:e.clientX,clientY:e.clientY};const p=worldPoint(fake);addAtom(s,p.x,p.y)}});
+document.getElementById('selectMolecule').onclick=selectMolecule;
+document.getElementById('selectAtom').onclick=()=>{if(selected)select(selected)};
 document.getElementById('auto').onclick=()=>{autoBond=!autoBond;const b=document.getElementById('auto');b.textContent=`Auto bonding: ${autoBond?'ON':'OFF'}`;b.classList.toggle('active',autoBond)};
 document.getElementById('reset').onclick=()=>{atoms=[];bonds=[];while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
 document.getElementById('delete').onclick=()=>{if(!selected)return;const list=connected(selected);const ids=new Set(list);bonds=bonds.filter(b=>{if(ids.has(b.a)||ids.has(b.b)){atomGroup.remove(b.line);return false}return true});atoms=atoms.filter(a=>{if(ids.has(a)){atomGroup.remove(a.group);return false}return true});select(null);updateUI()};
