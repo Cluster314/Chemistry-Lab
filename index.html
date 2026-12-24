@@ -189,17 +189,19 @@ const NOODLE_LENGTH=.48;
 const CHEMISTRY={H:{capacity:1},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Si:{capacity:4}};
 function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
 function isCovalentElement(s){return !['Na','Mg'].includes(s)}
-function idealAngle(center,firstBond=null,secondBond=null){
- const pairOrder=Math.max(firstBond?.order||1,secondBond?.order||1);
+function idealAngle(center){
+ // Estimate the local VSEPR geometry from the number of bonded directions,
+ // not the order of an individual bond. A double bond is still one direction.
+ const neighbors=center.bonded.length;
  if(center.s==='C'){
-  if(pairOrder>=3)return 180;
-  if(pairOrder>=2)return 120;
+  if(neighbors<=2)return 180;
+  if(neighbors===3)return 120;
   return 109.47122063449069;
  }
  if(center.s==='O')return 104.5;
- if(center.s==='N')return 107;
- if(center.s==='P')return 100;
- if(center.s==='S')return 100;
+ if(center.s==='N')return neighbors>=3?107:120;
+ if(center.s==='P')return neighbors>=4?109.5:100;
+ if(center.s==='S')return neighbors>=4?109.5:100;
  if(center.s==='F'||center.s==='Cl')return 180;
  return 109.5;
 }
@@ -220,7 +222,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
   if(order<=existing.order)return false;
   const increase=order-existing.order;
   if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+increase>bondCapacity(a)||bondValence(b)+increase>bondCapacity(b)))return false;
-  existing.order=order;rebuildBondVisual(existing);return true;
+  existing.order=order;rebuildBondVisual(existing);if(existing.constrain){solveBondConstraints();bonds.forEach(updateBond)}return true;
  }
  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+order>bondCapacity(a)||bondValence(b)+order>bondCapacity(b)))return false;
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(order)));
@@ -304,7 +306,7 @@ function solveBondConstraints(){
     const l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
     const u=v1.clone().normalize(),v=v2.clone().normalize();
     const current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1));
-    const target=idealAngle(center,bond1,bond2)*Math.PI/180,error=current-target;
+    const target=idealAngle(center)*Math.PI/180,error=current-target;
     if(Math.abs(error)<.001)continue;
     let axis=new THREE.Vector3().crossVectors(u,v);
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
@@ -343,21 +345,6 @@ function solveBondConstraints(){
    b.b.group.position.set(b.b.x,b.b.y,b.b.z);
   }
  }
-  // Acetylene has a fixed C-C axis. Place each terminal hydrogen
-  // directly away from the opposite carbon, keeping all four nuclei collinear.
-  for(const cc of bonds.filter(b=>b.constrain&&b.order>=3&&b.a.s==='C'&&b.b.s==='C')){
-   const c1=cc.a,c2=cc.b;
-   const h1=c1.bonded.find(x=>x.s==='H'&&x!==c2);
-   const h2=c2.bonded.find(x=>x.s==='H'&&x!==c1);
-   if(!h1||!h2)continue;
-   const axis=new THREE.Vector3(c2.x-c1.x,c2.y-c1.y,(c2.z||0)-(c1.z||0));
-   if(axis.lengthSq()<1e-8)continue;
-   axis.normalize();
-   const p1=new THREE.Vector3(c1.x,c1.y,c1.z||0).addScaledVector(axis,-bondDistance(c1,h1));
-   const p2=new THREE.Vector3(c2.x,c2.y,c2.z||0).addScaledVector(axis,bondDistance(c2,h2));
-   h1.x=p1.x;h1.y=p1.y;h1.z=p1.z;h1.group.position.copy(p1);
-   h2.x=p2.x;h2.y=p2.y;h2.z=p2.z;h2.group.position.copy(p2);
-  }
   // Remove net translation caused by the constraint solver.
   for(const {group,center} of anchors){
    const now=group.reduce((p,a)=>p.add(new THREE.Vector3(a.x,a.y,a.z||0)),new THREE.Vector3()).multiplyScalar(1/group.length);
