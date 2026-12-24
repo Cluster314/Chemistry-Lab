@@ -495,7 +495,21 @@ function dropBondCircle(target,sourceId){
 function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
 function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
 function disconnectAtom(a){const attached=bonds.filter(b=>b.a===a||b.b===a);attached.forEach(b=>{b.line.parent?.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a)});bonds=bonds.filter(b=>!attached.includes(b));select(a);updateUI();notify(attached.length?`Disconnected ${a.s} from ${attached.length} bond${attached.length===1?'':'s'}`:'Atom has no bonds to disconnect')}
-function formula(list){const counts={};list.forEach(a=>counts[a.s]=(counts[a.s]||0)+1);return Object.keys(counts).sort((a,b)=>['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?counts[s]:'' )).join('')||'—'}
+function formula(list,ionic=false){
+ const counts={};list.forEach(a=>counts[a.s]=(counts[a.s]||0)+1);
+ let symbols=Object.keys(counts);
+ if(ionic){
+  const gcd=(a,b)=>b?gcd(b,a%b):a;
+  const divisor=symbols.reduce((g,s)=>gcd(g,counts[s]),0)||1;
+  symbols.sort((a,b)=>{
+   const chargeA=list.find(x=>x.s===a)?.charge||0,chargeB=list.find(x=>x.s===b)?.charge||0;
+   if(Math.sign(chargeA)!==Math.sign(chargeB))return chargeA>chargeB?-1:1;
+   return chargeB-chargeA||a.localeCompare(b);
+  });
+  return symbols.map(s=>{const n=counts[s]/divisor;return s+(n>1?n:'')}).join('')||'—';
+ }
+ return symbols.sort((a,b)=>['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?counts[s]:'' )).join('')||'—';
+}
 function chemistryAssessment(list){
  const localBonds=bonds.filter(b=>list.includes(b.a)&&list.includes(b.b));
  const notes=[];
@@ -517,7 +531,7 @@ function chemistryAssessment(list){
 function updateUI(){
  document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
  const list=selected?connected(selected):[];
- document.getElementById('formula').textContent=formula(list);
+ document.getElementById('formula').textContent=ionicMode?formula(atoms,true):formula(list);
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
