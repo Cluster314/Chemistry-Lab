@@ -209,29 +209,79 @@ function solveBondConstraints(){
    const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
    if(links.length<2)continue;
    const c=new THREE.Vector3(center.x,center.y,center.z||0);
+   const corrections=new Map();
+   const addCorrection=(atom,delta)=>{
+    const entry=corrections.get(atom)||{delta:new THREE.Vector3(),count:0};
+    entry.delta.add(delta);entry.count++;corrections.set(atom,entry);
+   };
    for(let i=0;i<links.length;i++)for(let j=i+1;j<links.length;j++){
     const bond1=links[i],bond2=links[j];
     const n1=bond1.a===center?bond1.b:bond1.a,n2=bond2.a===center?bond2.b:bond2.a;
-    const p1=new THREE.Vector3(n1.x,n1.y,n1.z||0),p2=new THREE.Vector3(n2.x,n2.y,n2.z||0);
-    const v1=p1.clone().sub(c),v2=p2.clone().sub(c),l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
+    const v1=new THREE.Vector3(n1.x,n1.y,n1.z||0).sub(c),v2=new THREE.Vector3(n2.x,n2.y,n2.z||0).sub(c);
+    const l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
     const u=v1.clone().normalize(),v=v2.clone().normalize();
     const current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1));
     const target=idealAngle(center,bond1,bond2)*Math.PI/180,error=current-target;
-    if(Math.abs(error)<.002)continue;
+    if(Math.abs(error)<.001)continue;
     let axis=new THREE.Vector3().crossVectors(u,v);
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
     if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,1,0));
     axis.normalize();
-    const q1=new THREE.Quaternion().setFromAxisAngle(axis,-error*.18);
-    const q2=new THREE.Quaternion().setFromAxisAngle(axis,error*.18);
-    const r1=u.applyQuaternion(q1).multiplyScalar(l1),r2=v.applyQuaternion(q2).multiplyScalar(l2);
-    n1.x=c.x+r1.x;n1.y=c.y+r1.y;n1.z=c.z+r1.z;n1.group.position.set(n1.x,n1.y,n1.z);
-    n2.x=c.x+r2.x;n2.y=c.y+r2.y;n2.z=c.z+r2.z;n2.group.position.set(n2.x,n2.y,n2.z);
+    const step=THREE.MathUtils.clamp(error*.12,-.08,.08);
+    const q1=new THREE.Quaternion().setFromAxisAngle(axis,step);
+    const q2=new THREE.Quaternion().setFromAxisAngle(axis,-step);
+    const r1=u.clone().applyQuaternion(q1).multiplyScalar(l1);
+    const r2=v.clone().applyQuaternion(q2).multiplyScalar(l2);
+    addCorrection(n1,r1.sub(v1));
+    addCorrection(n2,r2.sub(v2));
+   }
+   for(const [atom,entry] of corrections){
+    const delta=entry.delta.multiplyScalar(.65/entry.count);
+    atom.x+=delta.x;atom.y+=delta.y;atom.z=(atom.z||0)+delta.z;
+    atom.group.position.set(atom.x,atom.y,atom.z);
    }
   }
  }
 }
-function chooseBondDirection(center,newAtom){const existing=center.bonded.map(n=>new THREE.Vector3(n.x-center.x,n.y-center.y,(n.z||0)-(center.z||0)).normalize());const angle=idealAngle(center)*Math.PI/180;if(!existing.length)return new THREE.Vector3(newAtom.x-center.x,newAtom.y-center.y,(newAtom.z||0)-(center.z||0)).normalize();let base=existing[0];if(existing.length===1){let perpendicular=new THREE.Vector3().crossVectors(base,new THREE.Vector3(0,0,1));if(perpendicular.length()<.01)perpendicular=new THREE.Vector3().crossVectors(base,new THREE.Vector3(0,1,0));perpendicular.normalize();return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(perpendicular,Math.sin(angle)).normalize()}const sum=existing.reduce((v,d)=>v.add(d),new THREE.Vector3());if(sum.length()<.01){const perpendicular=new THREE.Vector3().crossVectors(base,new THREE.Vector3(0,0,1)).normalize();return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(perpendicular,Math.sin(angle)).normalize()}return sum.negate().normalize()}
+function chooseBondDirection(center,newAtom){
+ const existing=center.bonded.map(n=>new THREE.Vector3(n.x-center.x,n.y-center.y,(n.z||0)-(center.z||0)).normalize());
+ const angle=idealAngle(center)*Math.PI/180;
+ const initial=new THREE.Vector3(newAtom.x-center.x,newAtom.y-center.y,(newAtom.z||0)-(center.z||0));
+ const perpendicularTo=axis=>{
+  const basis=Math.abs(axis.x)<.75?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);
+  return new THREE.Vector3().crossVectors(axis,basis).normalize();
+ };
+ if(!existing.length)return initial.lengthSq()>.001?initial.normalize():new THREE.Vector3(0,0,1);
+ if(existing.length===1){
+  const base=existing[0],side=perpendicularTo(base);
+  if(initial.lengthSq()>.001){
+   const projected=initial.clone().addScaledVector(base,-initial.dot(base));
+   if(projected.lengthSq()>.001)side.copy(projected.normalize());
+  }
+  return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle)).normalize();
+ }
+ if(existing.length===2){
+  const u=existing[0],v=existing[1],bisector=u.clone().add(v);
+  const halfCos=Math.cos(Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1))/2);
+  if(bisector.lengthSq()>.001&&halfCos>.001){
+   bisector.normalize();
+   const along=Math.max(-1,Math.min(1,Math.cos(angle)/halfCos));
+   const side=new THREE.Vector3().crossVectors(u,v).normalize();
+   if(side.lengthSq()<.001)side.copy(perpendicularTo(bisector));
+   let sign=1;
+   if(initial.lengthSq()>.001){
+    const candidate=bisector.clone().multiplyScalar(along).addScaledVector(side,Math.sqrt(Math.max(0,1-along*along)));
+    const opposite=bisector.clone().multiplyScalar(along).addScaledVector(side,-Math.sqrt(Math.max(0,1-along*along)));
+    sign=candidate.dot(initial)>=opposite.dot(initial)?1:-1;
+   }
+   return bisector.multiplyScalar(along).addScaledVector(side,sign*Math.sqrt(Math.max(0,1-along*along))).normalize();
+  }
+ }
+ const sum=existing.reduce((v,d)=>v.add(d),new THREE.Vector3());
+ if(existing.length>=3&&sum.lengthSq()>.001)return sum.negate().normalize();
+ const base=existing[0],side=perpendicularTo(base);
+ return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle)).normalize();
+}
 function tryAutoBond(a){
  if(Date.now()<(a.noAutoBondUntil||0))return;
  let candidates=atoms.filter(b=>b!==a&&!a.bonded.includes(b)&&Date.now()>=(b.noAutoBondUntil||0)&&bondValence(b)<def(b.s).v&&bondValence(a)<def(a.s).v)
