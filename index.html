@@ -131,14 +131,18 @@ const CHEMISTRY={
  Na:{valence:1,lonePairs:0,preferred:1},
  Mg:{valence:2,lonePairs:0,preferred:2}
 };
-function idealAngle(center){
- const order=bondValence(center);
+function idealAngle(center,firstBond=null,secondBond=null){
+ const pairOrder=Math.max(firstBond?.order||1,secondBond?.order||1);
+ if(center.s==='C'){
+  if(pairOrder>=3)return 180;
+  if(pairOrder>=2)return 120;
+  return 109.5;
+ }
  if(center.s==='O')return 104.5;
- if(center.s==='C'&&center.bonded.length===2&&bonds.filter(b=>(b.a===center||b.b===center)&&b.order>=2).length===2)return 180;
- if(center.s==='C')return 109.5;
  if(center.s==='N')return 107;
  if(center.s==='P')return 100;
  if(center.s==='S')return 100;
+ if(center.s==='F'||center.s==='Cl')return 180;
  return 109.5;
 }
 function bondDistance(a,b){return atomRadius(a)+atomRadius(b)+NOODLE_LENGTH}
@@ -203,18 +207,27 @@ function solveBondConstraints(){
   repelCloseBonds();
   for(const center of atoms){
    const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
-   if(links.length!==2)continue;
-   const n1=links[0].a===center?links[0].b:links[0].a,n2=links[1].a===center?links[1].b:links[1].a;
+   if(links.length<2)continue;
    const c=new THREE.Vector3(center.x,center.y,center.z||0);
-   const p1=new THREE.Vector3(n1.x,n1.y,n1.z||0),p2=new THREE.Vector3(n2.x,n2.y,n2.z||0);
-   const v1=p1.clone().sub(c),v2=p2.clone().sub(c),l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
-   const u=v1.clone().normalize(),v=v2.clone().normalize(),current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1)),target=idealAngle(center)*Math.PI/180,error=current-target;
-   if(Math.abs(error)<.002)continue;
-   let axis=new THREE.Vector3().crossVectors(u,v);if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));if(axis.length()<.001)axis.set(0,1,0);axis.normalize();
-   const q1=new THREE.Quaternion().setFromAxisAngle(axis,-error*.22),q2=new THREE.Quaternion().setFromAxisAngle(axis,error*.22);
-   const r1=u.applyQuaternion(q1).multiplyScalar(l1),r2=v.applyQuaternion(q2).multiplyScalar(l2);
-   n1.x=c.x+r1.x;n1.y=c.y+r1.y;n1.z=c.z+r1.z;n1.group.position.set(n1.x,n1.y,n1.z);
-   n2.x=c.x+r2.x;n2.y=c.y+r2.y;n2.z=c.z+r2.z;n2.group.position.set(n2.x,n2.y,n2.z);
+   for(let i=0;i<links.length;i++)for(let j=i+1;j<links.length;j++){
+    const bond1=links[i],bond2=links[j];
+    const n1=bond1.a===center?bond1.b:bond1.a,n2=bond2.a===center?bond2.b:bond2.a;
+    const p1=new THREE.Vector3(n1.x,n1.y,n1.z||0),p2=new THREE.Vector3(n2.x,n2.y,n2.z||0);
+    const v1=p1.clone().sub(c),v2=p2.clone().sub(c),l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
+    const u=v1.clone().normalize(),v=v2.clone().normalize();
+    const current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1));
+    const target=idealAngle(center,bond1,bond2)*Math.PI/180,error=current-target;
+    if(Math.abs(error)<.002)continue;
+    let axis=new THREE.Vector3().crossVectors(u,v);
+    if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
+    if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,1,0));
+    axis.normalize();
+    const q1=new THREE.Quaternion().setFromAxisAngle(axis,-error*.18);
+    const q2=new THREE.Quaternion().setFromAxisAngle(axis,error*.18);
+    const r1=u.applyQuaternion(q1).multiplyScalar(l1),r2=v.applyQuaternion(q2).multiplyScalar(l2);
+    n1.x=c.x+r1.x;n1.y=c.y+r1.y;n1.z=c.z+r1.z;n1.group.position.set(n1.x,n1.y,n1.z);
+    n2.x=c.x+r2.x;n2.y=c.y+r2.y;n2.z=c.z+r2.z;n2.group.position.set(n2.x,n2.y,n2.z);
+   }
   }
  }
 }
@@ -267,7 +280,7 @@ document.getElementById('auto').onclick=()=>{autoBond=!autoBond;const b=document
 document.getElementById('reset').onclick=()=>{atoms=[];bonds=[];while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
 document.getElementById('delete').onclick=()=>{if(!selected)return;const list=connected(selected);const ids=new Set(list);bonds=bonds.filter(b=>{if(ids.has(b.a)||ids.has(b.b)){atomGroup.remove(b.line);return false}return true});atoms=atoms.filter(a=>{if(ids.has(a)){atomGroup.remove(a.group);return false}return true});select(null);updateUI()};
 document.getElementById('separate').onclick=()=>{if(!selected)return;const list=connected(selected);bonds=bonds.filter(b=>{if(list.includes(b.a)&&list.includes(b.b)){atomGroup.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a);return false}return true});updateUI()};
-function preset(items,edges){const wasAuto=autoBond;autoBond=false;const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y));edges.forEach(([i,j,o=1])=>addBond(made[i],made[j],o,true,false));autoBond=wasAuto;select(made[0]);updateUI()}
+function preset(items,edges){const wasAuto=autoBond;autoBond=false;const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y));edges.forEach(([i,j,o=1])=>addBond(made[i],made[j],o,true,true));autoBond=wasAuto;select(made[0]);updateUI()}
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
 async function importFromPubChem(){const input=document.getElementById('moleculeSearch'),query=input.value.trim();if(!query)return notify('Enter a molecule name first');const btn=document.getElementById('lookup');btn.disabled=true;btn.textContent='Looking up…';try{const url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/SDF?record_type=3d';const response=await fetch(url);if(!response.ok)throw new Error(response.status===404?'No matching 3D structure found':'PubChem request failed ('+response.status+')');const sdf=await response.text();const lines=sdf.split(/\r?\n/);const counts=lines[3];if(!counts||!/^\s*\d+\s+\d+/.test(counts))throw new Error('PubChem returned an unexpected structure format');const atomCount=parseInt(counts.slice(0,3)),bondCount=parseInt(counts.slice(3,6));if(!atomCount||atomCount>250)throw new Error('Structure is empty or too large to import');const parsed=[];for(let i=0;i<atomCount;i++){const line=lines[4+i];const x=Number(line.slice(0,10)),y=Number(line.slice(10,20)),z=Number(line.slice(20,30)),symbol=line.slice(31,34).trim();if(!def(symbol))throw new Error('This prototype does not have '+symbol+' in its element palette yet');parsed.push({symbol,x,y,z})}const parsedBonds=[];for(let i=0;i<bondCount;i++){const line=lines[4+atomCount+i];parsedBonds.push([parseInt(line.slice(0,3))-1,parseInt(line.slice(3,6))-1,parseInt(line.slice(6,9))||1])}document.getElementById('reset').click();const wasAuto=autoBond;autoBond=false;const scale=1.45;const xs=parsed.map(a=>a.x),ys=parsed.map(a=>a.y),zs=parsed.map(a=>a.z);const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;const made=parsed.map(a=>{const atom=addAtom(a.symbol,(a.x-cx)*scale,(a.y-cy)*scale);atom.z=(a.z-cz)*scale;atom.group.position.z=atom.z;return atom});parsedBonds.forEach(([i,j,o])=>{if(made[i]&&made[j])addBond(made[i],made[j],o,true,false)});autoBond=wasAuto;select(made[0]);updateUI();notify('Imported '+query+' from PubChem');}catch(err){notify(err.message||'Could not import molecule')}finally{btn.disabled=false;btn.textContent='Import from PubChem'}}
