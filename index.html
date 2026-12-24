@@ -182,7 +182,43 @@ function transferElectron(donor,acceptor){
  notify(donor.s+' gave an electron to '+acceptor.s);
  return true;
 }
-function applyIonicForces(){if(!ionicMode)return;const components=new Map(),componentOf=new Map();for(const atom of atoms){if(componentOf.has(atom))continue;const members=connected(atom),root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);members.forEach(a=>componentOf.set(a,root));components.set(root,members)}const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()])),charged=atoms.filter(a=>a.charge);for(let i=0;i<charged.length;i++)for(let j=i+1;j<charged.length;j++){const a=charged[i],b=charged[j],ra=componentOf.get(a),rb=componentOf.get(b);if(ra===rb)continue;const dx=b.x-a.x,dy=b.y-a.y,dz=(b.z||0)-(a.z||0),r2=dx*dx+dy*dy+dz*dz,r=Math.sqrt(r2)||.001,min=atomRadius(a)+atomRadius(b)+.18;let f=-.018*a.charge*b.charge/(r2+.55),fx=dx/r*f,fy=dy/r*f,fz=dz/r*f;if(r<min){const p=(min-r)*.075;fx-=dx/r*p;fy-=dy/r*p;fz-=dz/r*p}const force=forces.get(ra),opposite=forces.get(rb);force.x+=fx;force.y+=fy;force.z+=fz;opposite.x-=fx;opposite.y-=fy;opposite.z-=fz}for(const [root,members] of components){const force=forces.get(root),mass=members.length;root.vx=(root.vx||0)+force.x/mass;root.vy=(root.vy||0)+force.y/mass;root.vz=(root.vz||0)+force.z/mass;root.vx*=.94;root.vy*=.94;root.vz*=.94;const v=Math.hypot(root.vx,root.vy,root.vz);if(v>.055){root.vx*=.055/v;root.vy*=.055/v;root.vz*=.055/v}const dx=root.vx,dy=root.vy,dz=root.vz;members.forEach(a=>{a.x+=dx;a.y+=dy;a.z=(a.z||0)+dz;a.group.position.set(a.x,a.y,a.z);if(a!==root){a.vx=dx;a.vy=dy;a.vz=dz}})}}
+function applyIonicForces(){
+ if(!ionicMode)return;
+ const components=new Map(),componentOf=new Map();
+ for(const atom of atoms){
+  if(componentOf.has(atom))continue;
+  const members=connected(atom),root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
+  members.forEach(a=>componentOf.set(a,root));components.set(root,members);
+ }
+ const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()])),charged=atoms.filter(a=>a.charge);
+ for(let i=0;i<charged.length;i++)for(let j=i+1;j<charged.length;j++){
+  const a=charged[i],b=charged[j],ra=componentOf.get(a),rb=componentOf.get(b);
+  if(ra===rb)continue;
+  const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0)),r=delta.length()||.001,dir=delta.multiplyScalar(1/r);
+  const min=atomRadius(a)+atomRadius(b)+.24;
+  // Coulomb-like attraction/repulsion, with a firm short-range exclusion.
+  const chargeForce=.075*a.charge*b.charge/(r*r+.3);
+  const contactForce=r<min?(min-r)*.42:0;
+  const magnitude=-chargeForce+contactForce;
+  const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
+  forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
+  forces.get(rb).x-=fx;forces.get(rb).y-=fy;forces.get(rb).z-=fz;
+ }
+ for(const [root,members] of components){
+  const force=forces.get(root),mass=Math.max(1,members.length);
+  root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
+  root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
+  root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
+  root.vx*=.92;root.vy*=.92;root.vz*=.92;
+  const v=Math.hypot(root.vx,root.vy,root.vz);
+  if(v>.075){root.vx*=.075/v;root.vy*=.075/v;root.vz*=.075/v}
+  const dx=root.vx,dy=root.vy,dz=root.vz;
+  members.forEach(a=>{
+   a.x+=dx;a.y+=dy;a.z=(a.z||0)+dz;a.group.position.set(a.x,a.y,a.z);
+   if(a!==root){a.vx=dx;a.vy=dy;a.vz=dz}
+  });
+ }
+}
 function bondValence(a){return bonds.filter(x=>x.a===a||x.b===a).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
@@ -239,7 +275,16 @@ function updateBond(b){
  const start=aPos.clone().addScaledVector(direction,atomRadius(b.a)),end=bPos.clone().addScaledVector(direction,-atomRadius(b.b));
  b.line.position.copy(start.add(end).multiplyScalar(.5));
  b.line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
- b.line.children.forEach((rod,i)=>{rod.position.set((i-(b.line.children.length-1)/2)*.11,0,0);rod.scale.set(1,gap,1)});
+ // Place parallel bond rods across the camera-facing perpendicular direction.
+ const view=new THREE.Vector3().subVectors(camera.position,b.line.position);
+ view.addScaledVector(direction,-view.dot(direction));
+ if(view.lengthSq()<1e-6)view.set(1,0,0).addScaledVector(direction,-direction.x);
+ view.normalize().applyQuaternion(b.line.quaternion.clone().invert());
+ b.line.children.forEach((rod,i)=>{
+  const offset=(i-(b.line.children.length-1)/2)*.11;
+  rod.position.set(view.x*offset,0,view.z*offset);
+  rod.scale.set(1,gap,1);
+ });
 }
 function closestBondPoints(p1,q1,p2,q2){
  const d1=q1.clone().sub(p1),d2=q2.clone().sub(p2),r=p1.clone().sub(p2);
