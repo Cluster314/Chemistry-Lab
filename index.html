@@ -98,16 +98,17 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 const elements=[
- {s:'H',n:'Hydrogen',z:1,v:1,c:'#f3f6ff',r:.34},
- {s:'C',n:'Carbon',z:6,v:4,c:'#525d6b',r:.62},
- {s:'N',n:'Nitrogen',z:7,v:3,c:'#397be8',r:.58},
- {s:'O',n:'Oxygen',z:8,v:2,c:'#f04444',r:.57},
- {s:'F',n:'Fluorine',z:9,v:1,c:'#83d96a',r:.53},
- {s:'P',n:'Phosphorus',z:15,v:3,c:'#ef9c3c',r:.72},
- {s:'S',n:'Sulfur',z:16,v:2,c:'#e7d34e',r:.70},
- {s:'Cl',n:'Chlorine',z:17,v:1,c:'#42c66a',r:.68},
- {s:'Na',n:'Sodium',z:11,v:1,c:'#b8a1f0',r:.82},
- {s:'Mg',n:'Magnesium',z:12,v:2,c:'#62cbb5',r:.78}
+ {s:'H',n:'Hydrogen',z:1,v:1,en:2.20,c:'#f3f6ff',r:.34},
+ {s:'C',n:'Carbon',z:6,v:4,en:2.55,c:'#525d6b',r:.62},
+ {s:'N',n:'Nitrogen',z:7,v:3,en:3.04,c:'#397be8',r:.58},
+ {s:'O',n:'Oxygen',z:8,v:2,en:3.44,c:'#f04444',r:.57},
+ {s:'F',n:'Fluorine',z:9,v:1,en:3.98,c:'#83d96a',r:.53},
+ {s:'Na',n:'Sodium',z:11,v:1,en:.93,c:'#b8a1f0',r:.82},
+ {s:'Mg',n:'Magnesium',z:12,v:2,en:1.31,c:'#62cbb5',r:.78},
+ {s:'Si',n:'Silicon',z:14,v:4,en:1.90,c:'#e0a66b',r:.72},
+ {s:'P',n:'Phosphorus',z:15,v:3,en:2.19,c:'#ef9c3c',r:.72},
+ {s:'S',n:'Sulfur',z:16,v:2,en:2.58,c:'#e7d34e',r:.70},
+ {s:'Cl',n:'Chlorine',z:17,v:1,en:3.16,c:'#42c66a',r:.68}
 ];
 const periodic=document.getElementById('periodic');
 elements.forEach(e=>{const b=document.createElement('button');b.className='element';b.draggable=true;b.innerHTML=`<i>${e.z}</i><b>${e.s}</b><span>${e.n}</span>`;b.addEventListener('dragstart',ev=>ev.dataTransfer.setData('element',e.s));b.addEventListener('click',()=>addAtom(e.s));periodic.appendChild(b)});
@@ -139,19 +140,19 @@ function getValenceElectrons(atom){
  }
  return 0;
 }
-function ionicRole(atom){
+function ionicTransferLimits(atom){
  const valence=getValenceElectrons(atom);
- const periodOne=def(atom.s)?.z<=2;
- const target=periodOne?2:8;
- if(valence>0&&valence<=3)return {type:'donor',limit:valence};
- if(valence>=5&&valence<target)return {type:'acceptor',limit:target-valence};
- return {type:'none',limit:0};
+ const target=def(atom.s)?.z===1?2:8;
+ return {donate:Math.min(valence,4),accept:Math.min(target-valence,4)};
 }
 function transferElectron(donor,acceptor){
  if(!ionicMode||!donor||!acceptor||donor===acceptor)return false;
- const donorRule=ionicRole(donor),acceptorRule=ionicRole(acceptor);
- if(donorRule.type!=='donor'||acceptorRule.type!=='acceptor'||donor.charge>=donorRule.limit||acceptor.charge<=-acceptorRule.limit){
-  notify('These atoms cannot make this electron transfer in the simple octet model');
+ const donorDef=def(donor.s),acceptorDef=def(acceptor.s);
+ const donorLimits=ionicTransferLimits(donor),acceptorLimits=ionicTransferLimits(acceptor);
+ if(!donorDef||!acceptorDef||donorDef.en>=acceptorDef.en||
+    donorLimits.donate<=0||acceptorLimits.accept<=0||
+    donor.charge>=donorLimits.donate||acceptor.charge<=-acceptorLimits.accept){
+  notify('Choose a lower-electronegativity atom to donate to a higher-electronegativity atom');
   return false;
  }
  setIonCharge(donor,donor.charge+1);
