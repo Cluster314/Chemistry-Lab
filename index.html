@@ -343,23 +343,20 @@ function solveBondConstraints(){
    b.b.group.position.set(b.b.x,b.b.y,b.b.z);
   }
  }
-  // Enforce exact linear geometry for two-coordinate centers such as each
-  // carbon in acetylene (one C≡C bond and one C-H bond).
-  for(const center of atoms){
-   const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
-   if(links.length!==2||idealAngle(center,links[0],links[1])<179.9)continue;
-   const c=new THREE.Vector3(center.x,center.y,center.z||0);
-   const n1=links[0].a===center?links[0].b:links[0].a;
-   const n2=links[1].a===center?links[1].b:links[1].a;
-   const p1=new THREE.Vector3(n1.x,n1.y,n1.z||0).sub(c),p2=new THREE.Vector3(n2.x,n2.y,n2.z||0).sub(c);
-   const l1=p1.length(),l2=p2.length();
-   if(l1<.001||l2<.001)continue;
-   let axis=p1.clone().normalize().sub(p2.clone().normalize());
-   if(axis.lengthSq()<.001)axis.copy(p1).normalize();
-   else axis.normalize();
-   const q1=c.clone().addScaledVector(axis,l1),q2=c.clone().addScaledVector(axis,-l2);
-   n1.x=q1.x;n1.y=q1.y;n1.z=q1.z;n1.group.position.copy(q1);
-   n2.x=q2.x;n2.y=q2.y;n2.z=q2.z;n2.group.position.copy(q2);
+  // Acetylene has a fixed C-C axis. Place each terminal hydrogen
+  // directly away from the opposite carbon, keeping all four nuclei collinear.
+  for(const cc of bonds.filter(b=>b.constrain&&b.order>=3&&b.a.s==='C'&&b.b.s==='C')){
+   const c1=cc.a,c2=cc.b;
+   const h1=c1.bonded.find(x=>x.s==='H'&&x!==c2);
+   const h2=c2.bonded.find(x=>x.s==='H'&&x!==c1);
+   if(!h1||!h2)continue;
+   const axis=new THREE.Vector3(c2.x-c1.x,c2.y-c1.y,(c2.z||0)-(c1.z||0));
+   if(axis.lengthSq()<1e-8)continue;
+   axis.normalize();
+   const p1=new THREE.Vector3(c1.x,c1.y,c1.z||0).addScaledVector(axis,-bondDistance(c1,h1));
+   const p2=new THREE.Vector3(c2.x,c2.y,c2.z||0).addScaledVector(axis,bondDistance(c2,h2));
+   h1.x=p1.x;h1.y=p1.y;h1.z=p1.z;h1.group.position.copy(p1);
+   h2.x=p2.x;h2.y=p2.y;h2.z=p2.z;h2.group.position.copy(p2);
   }
   // Remove net translation caused by the constraint solver.
   for(const {group,center} of anchors){
@@ -544,7 +541,7 @@ document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
 async function importFromPubChem(){const input=document.getElementById('moleculeSearch'),query=input.value.trim();if(!query)return notify('Enter a molecule name first');const btn=document.getElementById('lookup');btn.disabled=true;btn.textContent='Looking up…';try{const url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/SDF?record_type=3d';const response=await fetch(url);if(!response.ok)throw new Error(response.status===404?'No matching 3D structure found':'PubChem request failed ('+response.status+')');const sdf=await response.text();const lines=sdf.split(/\r?\n/);const counts=lines[3];if(!counts||!/^\s*\d+\s+\d+/.test(counts))throw new Error('PubChem returned an unexpected structure format');const atomCount=parseInt(counts.slice(0,3)),bondCount=parseInt(counts.slice(3,6));if(!atomCount||atomCount>250)throw new Error('Structure is empty or too large to import');const parsed=[];for(let i=0;i<atomCount;i++){const line=lines[4+i];const x=Number(line.slice(0,10)),y=Number(line.slice(10,20)),z=Number(line.slice(20,30)),symbol=line.slice(31,34).trim();if(!def(symbol))throw new Error('This prototype does not have '+symbol+' in its element palette yet');parsed.push({symbol,x,y,z})}const parsedBonds=[];for(let i=0;i<bondCount;i++){const line=lines[4+atomCount+i];parsedBonds.push([parseInt(line.slice(0,3))-1,parseInt(line.slice(3,6))-1,parseInt(line.slice(6,9))||1])}document.getElementById('reset').click();const wasAuto=autoBond;autoBond=false;const scale=1.45;const xs=parsed.map(a=>a.x),ys=parsed.map(a=>a.y),zs=parsed.map(a=>a.z);const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;const made=parsed.map(a=>{const atom=addAtom(a.symbol,(a.x-cx)*scale,(a.y-cy)*scale);atom.z=(a.z-cz)*scale;atom.group.position.z=atom.z;return atom});parsedBonds.forEach(([i,j,o])=>{if(made[i]&&made[j])addBond(made[i],made[j],o,true,false)});autoBond=wasAuto;select(made[0]);updateUI();notify('Imported '+query+' from PubChem');}catch(err){notify(err.message||'Could not import molecule')}finally{btn.disabled=false;btn.textContent='Import from PubChem'}}
 document.getElementById('lookup').onclick=importFromPubChem;document.getElementById('moleculeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')importFromPubChem()});
-function animate(){requestAnimationFrame(animate);solveBondConstraints();applyIonicForces();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
+function animate(){requestAnimationFrame(animate);applyIonicForces();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
 </html>
