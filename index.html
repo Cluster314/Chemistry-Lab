@@ -128,8 +128,38 @@ function def(s){return elements.find(e=>e.s===s)}
 function addAtom(s,x=0,y=0,z=0){const e=def(s);if(!e)return;const g=new THREE.Group();const geo=new THREE.SphereGeometry(e.r,40,32);const mat=new THREE.MeshPhysicalMaterial({color:e.c,metalness:.08,roughness:.19,clearcoat:1,clearcoatRoughness:.08});const mesh=new THREE.Mesh(geo,mat);mesh.userData.atomId=nextId;g.add(mesh);const glow=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.035,32,24),new THREE.MeshBasicMaterial({color:e.c,transparent:true,opacity:.07,side:THREE.BackSide}));g.add(glow);g.position.set(x,y,z);g.userData.atomId=nextId;atomGroup.add(g);const ring=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.13,24,18),new THREE.MeshBasicMaterial({color:0x42e6b5,wireframe:true,transparent:true,opacity:.72}));ring.visible=false;g.add(ring);const a={id:nextId++,s,x,y,z,group:g,mesh,ring,bonded:[],charge:0,electrons:e.z,vx:0,vy:0,vz:0,chargeBadge:null};atoms.push(a);select(a);if(autoBond&&!ionicMode)tryAutoBond(a);updateUI();return a}
 function updateChargeBadge(a){if(a.chargeBadge){a.group.remove(a.chargeBadge);a.chargeBadge.material.map?.dispose();a.chargeBadge.material.dispose();a.chargeBadge=null}if(!a.charge)return;const c=document.createElement('canvas');c.width=128;c.height=128;const x=c.getContext('2d');x.beginPath();x.arc(64,64,55,0,Math.PI*2);x.fillStyle=a.charge>0?'#2868e8':'#13a66f';x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font='bold 66px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText((a.charge>0?'+':'−')+(Math.abs(a.charge)>1?Math.abs(a.charge):''),64,67);const texture=new THREE.CanvasTexture(c),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}),sprite=new THREE.Sprite(material);sprite.scale.set(.58,.58,.58);sprite.position.set(atomRadius(a)*.85,atomRadius(a)*.85,.2);sprite.renderOrder=10;a.group.add(sprite);a.chargeBadge=sprite}
 function setIonCharge(a,q){a.charge=q;a.electrons=def(a.s).z-q;updateChargeBadge(a)}
-const ION_LIMITS={Na:[0,1],Mg:[0,2],Cl:[-1,0],O:[-2,0],F:[-1,0]};
-function transferElectron(donor,acceptor){if(!ionicMode||!donor||!acceptor||donor===acceptor)return false;const d=ION_LIMITS[donor.s],r=ION_LIMITS[acceptor.s];if(!d||!r||donor.charge>=d[1]||acceptor.charge<=r[0]){notify('That transfer is not supported by this simplified ion model');return false}setIonCharge(donor,donor.charge+1);setIonCharge(acceptor,acceptor.charge-1);transferFrom=null;select(acceptor);updateUI();notify(donor.s+' gave an electron to '+acceptor.s);return true}
+function getValenceElectrons(atom){
+ const z=def(atom.s)?.z;
+ if(!z)return 0;
+ let remaining=z;
+ for(const capacity of [2,8,8,18,18,32]){
+  const inShell=Math.min(remaining,capacity);
+  if(remaining<=capacity)return inShell;
+  remaining-=capacity;
+ }
+ return 0;
+}
+function ionicRole(atom){
+ const valence=getValenceElectrons(atom);
+ const periodOne=def(atom.s)?.z<=2;
+ const target=periodOne?2:8;
+ if(valence>0&&valence<=3)return {type:'donor',limit:valence};
+ if(valence>=5&&valence<target)return {type:'acceptor',limit:target-valence};
+ return {type:'none',limit:0};
+}
+function transferElectron(donor,acceptor){
+ if(!ionicMode||!donor||!acceptor||donor===acceptor)return false;
+ const donorRule=ionicRole(donor),acceptorRule=ionicRole(acceptor);
+ if(donorRule.type!=='donor'||acceptorRule.type!=='acceptor'||donor.charge>=donorRule.limit||acceptor.charge<=-acceptorRule.limit){
+  notify('These atoms cannot make this electron transfer in the simple octet model');
+  return false;
+ }
+ setIonCharge(donor,donor.charge+1);
+ setIonCharge(acceptor,acceptor.charge-1);
+ transferFrom=null;select(acceptor);updateUI();
+ notify(donor.s+' gave an electron to '+acceptor.s);
+ return true;
+}
 function applyIonicForces(){if(!ionicMode)return;const charged=atoms.filter(a=>a.charge);for(let i=0;i<charged.length;i++)for(let j=i+1;j<charged.length;j++){const a=charged[i],b=charged[j],dx=b.x-a.x,dy=b.y-a.y,dz=(b.z||0)-(a.z||0),r2=dx*dx+dy*dy+dz*dz,r=Math.sqrt(r2)||.001,min=atomRadius(a)+atomRadius(b)+.18;let f=-.018*a.charge*b.charge/(r2+.55),fx=dx/r*f,fy=dy/r*f,fz=dz/r*f;if(r<min){const p=(min-r)*.075;fx-=dx/r*p;fy-=dy/r*p;fz-=dz/r*p}a.vx+=fx;a.vy+=fy;a.vz+=fz;b.vx-=fx;b.vy-=fy;b.vz-=fz}for(const a of charged){a.vx*=.94;a.vy*=.94;a.vz*=.94;const v=Math.hypot(a.vx,a.vy,a.vz);if(v>.055){a.vx*=.055/v;a.vy*=.055/v;a.vz*=.055/v}a.x+=a.vx;a.y+=a.vy;a.z=(a.z||0)+a.vz;a.group.position.set(a.x,a.y,a.z)}}
 function bondValence(a){return bonds.filter(x=>x.a===a||x.b===a).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
