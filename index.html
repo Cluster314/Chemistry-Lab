@@ -33,7 +33,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 .hint{position:absolute;bottom:12px;left:14px;color:#9eb0c8;font-size:11px;pointer-events:none;background:#0b1220b8;padding:7px 10px;border:1px solid #ffffff14;border-radius:8px}
 .drop{position:absolute;inset:0;pointer-events:none;border:2px dashed transparent;border-radius:14px}
 #scene.over .drop{border-color:var(--accent);background:#42e6b50b}
-.right-content{padding:14px;overflow:auto}
+.right{display:flex;flex-direction:column;min-height:0}.right-content{padding:14px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .stat{padding:12px;border:1px solid var(--line);border-radius:10px;background:#141f30;margin-bottom:9px}
 .stat label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}
 .stat strong{font-size:17px}
@@ -77,8 +77,10 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
  <div class="panel-head">Molecule inspector</div>
  <div class="right-content">
   <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span></div>
-  <div class="stat"><label>ATOMS</label><strong id="atominfo">0</strong></div>
-  <div class="stat"><label>BONDS</label><strong id="bondinfo">0</strong></div>
+  <div class="stat"><label>SELECTED ATOM</label><strong id="selectedAtom">—</strong><div id="atomStats" class="muted" style="margin-top:6px">Choose an atom in the scene.</div></div>
+  <div class="stat"><label>COVALENT NEIGHBORS</label><div id="neighbors" class="empty">Select an atom to see nearby atoms it could bond with.</div></div>
+  <div class="stat"><label>CONNECTED MOLECULE</label><strong id="atominfo">0</strong><div class="muted" style="margin-top:5px">atoms</div></div>
+  <div class="stat"><label>BONDS IN MOLECULE</label><strong id="bondinfo">0</strong></div>
   <div class="stat"><label>CHEMISTRY NOTES</label><div id="details" class="empty">Select an atom or molecule to inspect it. Select an atom or molecule to inspect bonding, geometry, formal-charge estimates, and resonance.</div></div>
   <div class="actions"><button id="delete">Delete selected</button><button id="separate">Break bonds</button></div>
  </div>
@@ -109,28 +111,19 @@ const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-4,7,9);worl
 const fill=new THREE.PointLight(0x4c9dff,30,30);fill.position.set(5,-3,6);world.add(fill);
 const floorGrid=new THREE.GridHelper(24,24,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
 const atomGroup=new THREE.Group();world.add(atomGroup);
-let atoms=[],bonds=[],selected=null,autoBond=true,nextId=1,drag=null,rotating=null,hovered=null;
+let atoms=[],bonds=[],selected=null,autoBond=true,nextId=1,drag=null,rotating=null,hovered=null,chosenBondOrder=1;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
 function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(scene);resize();
 function def(s){return elements.find(e=>e.s===s)}
-function addAtom(s,x=0,y=0,z=0){const e=def(s);if(!e)return;const g=new THREE.Group();const geo=new THREE.SphereGeometry(e.r,40,32);const mat=new THREE.MeshPhysicalMaterial({color:e.c,metalness:.08,roughness:.19,clearcoat:1,clearcoatRoughness:.08});const mesh=new THREE.Mesh(geo,mat);mesh.userData.atomId=nextId;g.add(mesh);const glow=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.035,32,24),new THREE.MeshBasicMaterial({color:e.c,transparent:true,opacity:.07,side:THREE.BackSide}));g.add(glow);g.position.set(x,y,z);g.userData.atomId=nextId;atomGroup.add(g);const a={id:nextId++,s,x,y,z,group:g,mesh,bonded:[]};atoms.push(a);select(a);if(autoBond)tryAutoBond(a);updateUI();return a}
+function addAtom(s,x=0,y=0,z=0){const e=def(s);if(!e)return;const g=new THREE.Group();const geo=new THREE.SphereGeometry(e.r,40,32);const mat=new THREE.MeshPhysicalMaterial({color:e.c,metalness:.08,roughness:.19,clearcoat:1,clearcoatRoughness:.08});const mesh=new THREE.Mesh(geo,mat);mesh.userData.atomId=nextId;g.add(mesh);const glow=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.035,32,24),new THREE.MeshBasicMaterial({color:e.c,transparent:true,opacity:.07,side:THREE.BackSide}));g.add(glow);g.position.set(x,y,z);g.userData.atomId=nextId;atomGroup.add(g);const ring=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.13,24,18),new THREE.MeshBasicMaterial({color:0x42e6b5,wireframe:true,transparent:true,opacity:.72}));ring.visible=false;g.add(ring);const a={id:nextId++,s,x,y,z,group:g,mesh,ring,bonded:[]};atoms.push(a);select(a);if(autoBond)tryAutoBond(a);updateUI();return a}
 function bondValence(a){return bonds.filter(x=>x.a===a||x.b===a).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
-const CHEMISTRY={
- H:{valence:1,lonePairs:0,preferred:1},
- C:{valence:4,lonePairs:0,preferred:4},
- N:{valence:3,lonePairs:1,preferred:3},
- O:{valence:2,lonePairs:2,preferred:2},
- F:{valence:1,lonePairs:3,preferred:1},
- P:{valence:3,lonePairs:1,preferred:3},
- S:{valence:2,lonePairs:2,preferred:2},
- Cl:{valence:1,lonePairs:3,preferred:1},
- Na:{valence:1,lonePairs:0,preferred:1},
- Mg:{valence:2,lonePairs:0,preferred:2}
-};
+const CHEMISTRY={H:{capacity:1,valenceElectrons:1,lonePairs:0},C:{capacity:4,valenceElectrons:4,lonePairs:0},N:{capacity:3,valenceElectrons:5,lonePairs:1},O:{capacity:2,valenceElectrons:6,lonePairs:2},F:{capacity:1,valenceElectrons:7,lonePairs:3},P:{capacity:5,valenceElectrons:5,lonePairs:1},S:{capacity:6,valenceElectrons:6,lonePairs:2},Cl:{capacity:1,valenceElectrons:7,lonePairs:3},Na:{capacity:0,valenceElectrons:1,lonePairs:0},Mg:{capacity:0,valenceElectrons:2,lonePairs:0}};
+function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
+function isCovalentElement(s){return !['Na','Mg'].includes(s)}
 function idealAngle(center,firstBond=null,secondBond=null){
  const pairOrder=Math.max(firstBond?.order||1,secondBond?.order||1);
  if(center.s==='C'){
@@ -149,7 +142,7 @@ function bondDistance(a,b){return atomRadius(a)+atomRadius(b)+NOODLE_LENGTH}
 function addBond(a,b,order=1,force=false,constrain=true){
  if(a===b||bonds.some(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a)))return false;
  const da=def(a.s),db=def(b.s);
- if(!force&&(bondValence(a)+order>da.v||bondValence(b)+order>db.v))return false;
+ if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+order>bondCapacity(a)||bondValence(b)+order>bondCapacity(b)))return false;
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(order)));
  for(let i=0;i<rodCount;i++){
   const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:order%1!==0&&i===rodCount-1,opacity:order%1!==0&&i===rodCount-1?.48:1});
@@ -322,7 +315,7 @@ function chooseBondDirection(center,newAtom){
 }
 function tryAutoBond(a){
  if(Date.now()<(a.noAutoBondUntil||0))return;
- let candidates=atoms.filter(b=>b!==a&&!a.bonded.includes(b)&&Date.now()>=(b.noAutoBondUntil||0)&&bondValence(b)<def(b.s).v&&bondValence(a)<def(a.s).v)
+ let candidates=atoms.filter(b=>b!==a&&!a.bonded.includes(b)&&Date.now()>=(b.noAutoBondUntil||0)&&bondValence(b)<bondCapacity(b)&&bondValence(a)<bondCapacity(a))
   .map(b=>({b,d:new THREE.Vector3(a.x-b.x,a.y-b.y,(a.z||0)-(b.z||0)).length()})).filter(o=>o.d<2.5).sort((p,q)=>p.d-q.d);
  for(const c of candidates){
   if(bondValence(a)>=def(a.s).v)break;
@@ -334,8 +327,8 @@ function tryAutoBond(a){
   if(addBond(a,c.b,order)){solveBondConstraints();notify(`${a.s} + ${c.b.s}: bond formed`);}
  }
 }
-function isCommonPair(a,b){const pairs=['H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','P-O','P-H','Cl-Na','O-Na','O-Mg'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
-function select(a){selected=a;updateUI()}
+function isCommonPair(a,b){const pairs=['H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','P-O','P-H'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
+function select(a){selected=a;atoms.forEach(x=>{if(x.ring)x.ring.visible=x===a});updateUI()}
 function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
 function disconnectAtom(a){const attached=bonds.filter(b=>b.a===a||b.b===a);attached.forEach(b=>{b.line.parent?.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a)});bonds=bonds.filter(b=>!attached.includes(b));select(a);updateUI();notify(attached.length?`Disconnected ${a.s} from ${attached.length} bond${attached.length===1?'':'s'}`:'Atom has no bonds to disconnect')}
 function formula(list){const counts={};list.forEach(a=>counts[a.s]=(counts[a.s]||0)+1);return Object.keys(counts).sort((a,b)=>['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?counts[s]:'' )).join('')||'—'}
@@ -357,7 +350,29 @@ function chemistryAssessment(list){
  notes.push('Formal charges and lone pairs are rule-based estimates; radicals, resonance, orbital states, and unusual valences need a fuller electronic-structure model.');
  return notes;
 }
-function updateUI(){document.getElementById('count').textContent=`${atoms.length} atoms · ${bonds.length} bonds`;const list=selected?connected(selected):[];document.getElementById('formula').textContent=formula(list);document.getElementById('atominfo').textContent=list.length;document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;const v=document.getElementById('valid');if(!selected){v.textContent='Nothing selected';v.className='status';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';return}const over=list.filter(a=>a.bonded.length>def(a.s).v);v.textContent=over.length?'Needs review':list.length===1?'Single atom':'Bonded structure';v.className='status '+(over.length?'warn':'good');const angleReadings=list.flatMap(center=>{const ns=center.bonded.filter(n=>list.includes(n));if(ns.length<2)return[];const vals=[];for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const u=new THREE.Vector3(ns[i].x-center.x,ns[i].y-center.y,(ns[i].z||0)-(center.z||0)).normalize(),w=new THREE.Vector3(ns[j].x-center.x,ns[j].y-center.y,(ns[j].z||0)-(center.z||0)).normalize();vals.push(`${center.s}: ${(Math.acos(THREE.MathUtils.clamp(u.dot(w),-1,1))*180/Math.PI).toFixed(1)}°`) }return vals});document.getElementById('details').textContent=`${list.length===1?`${def(selected.s).n} · atomic number ${def(selected.s).z}.`:`${list.length} atoms connected by ${document.getElementById('bondinfo').textContent} bonds.`} Bond angles: ${angleReadings.length?angleReadings.join(', '):'not enough bonded neighbors to measure'}. ${chemistryAssessment(list).join(' · ')}. This is a rule-based educational estimate, not a quantum-chemistry calculation.`}
+function updateUI(){
+ document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
+ const list=selected?connected(selected):[];
+ document.getElementById('formula').textContent=formula(list);
+ document.getElementById('atominfo').textContent=list.length;
+ document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
+ const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
+ if(!selected){v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';neighborBox.textContent='Select an atom to see nearby atoms it could bond with.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';return}
+ const cap=bondCapacity(selected),used=bondValence(selected),remaining=Math.max(0,cap-used);
+ selectedLabel.textContent=selected.s+' #'+selected.id+' · '+def(selected.s).n;
+ stats.textContent='Covalent bond capacity: '+cap+' · Used: '+used+' · Remaining: '+remaining;
+ const near=atoms.filter(other=>other!==selected&&!selected.bonded.includes(other)&&isCovalentElement(selected.s)&&isCovalentElement(other.s)&&isCommonPair(selected.s,other.s)&&bondValence(other)<bondCapacity(other)&&new THREE.Vector3(selected.x-other.x,selected.y-other.y,(selected.z||0)-(other.z||0)).length()<4.2).sort((a,b)=>new THREE.Vector3(selected.x-a.x,selected.y-a.y,(selected.z||0)-(a.z||0)).length()-new THREE.Vector3(selected.x-b.x,selected.y-b.y,(selected.z||0)-(b.z||0)).length());
+ neighborBox.innerHTML='';
+ const controls=document.createElement('div');controls.style.cssText='display:flex;gap:5px;flex-wrap:wrap;margin:0 0 9px';
+ [1,2,3].forEach(order=>{const btn=document.createElement('button');btn.textContent=['Single','Double','Triple'][order-1];btn.classList.toggle('active',chosenBondOrder===order);btn.onclick=()=>{chosenBondOrder=order;updateUI()};controls.appendChild(btn)});
+ neighborBox.appendChild(controls);
+ if(!near.length){const msg=document.createElement('div');msg.className='empty';msg.textContent='No eligible unbonded covalent neighbors nearby. Move another compatible atom closer.';neighborBox.appendChild(msg)}
+ near.forEach(other=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 0;border-top:1px solid var(--line)';const label=document.createElement('span');label.textContent=other.s+' #'+other.id+' · '+def(other.s).n;const btn=document.createElement('button');btn.textContent='Bond ×'+chosenBondOrder;btn.disabled=used+chosenBondOrder>cap||bondValence(other)+chosenBondOrder>bondCapacity(other);btn.onclick=()=>{if(addBond(selected,other,chosenBondOrder)){solveBondConstraints();select(selected);notify('Formed '+['single','double','triple'][chosenBondOrder-1]+' bond')}else notify('Not enough covalent bonding capacity for that bond order')};row.append(label,btn);neighborBox.appendChild(row)});
+ const over=list.filter(a=>bondValence(a)>bondCapacity(a));
+ v.textContent=over.length?'Needs review':list.length===1?'Single atom':'Bonded structure';v.className='status '+(over.length?'warn':'good');
+ const angleReadings=list.flatMap(center=>{const ns=center.bonded.filter(n=>list.includes(n));if(ns.length<2)return[];const vals=[];for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const q=new THREE.Vector3(ns[i].x-center.x,ns[i].y-center.y,(ns[i].z||0)-(center.z||0)).normalize(),w=new THREE.Vector3(ns[j].x-center.x,ns[j].y-center.y,(ns[j].z||0)-(center.z||0)).normalize();vals.push(center.s+': '+(Math.acos(THREE.MathUtils.clamp(q.dot(w),-1,1))*180/Math.PI).toFixed(1)+'°')}return vals});
+ document.getElementById('details').textContent=def(selected.s).n+' #'+selected.id+': covalent capacity '+cap+', used '+used+', remaining '+remaining+'. Connected molecule: '+formula(list)+' ('+list.length+' atoms). Bond angles: '+(angleReadings.length?angleReadings.join(', '):'not enough bonded neighbors to measure')+'. '+chemistryAssessment(list).join(' · ')+' This is a simplified educational model.';
+}
 function worldPoint(ev){const r=canvas.getBoundingClientRect();pointer.x=((ev.clientX-r.left)/r.width)*2-1;pointer.y=-((ev.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),p=new THREE.Vector3();raycaster.ray.intersectPlane(plane,p);return p}
 function hit(ev){worldPoint(ev);const meshes=atoms.map(a=>a.mesh);const hits=raycaster.intersectObjects(meshes,false);return hits.length?atoms.find(a=>a.id===hits[0].object.userData.atomId):null}
 canvas.addEventListener('pointerdown',ev=>{const a=hit(ev);if(ev.button===2){if(a){select(a);rotating={a,lastX:ev.clientX,lastY:ev.clientY};}else rotating={all:true,lastX:ev.clientX,lastY:ev.clientY};canvas.setPointerCapture(ev.pointerId);return}if(ev.button===0){if(a){select(a);const p=worldPoint(ev);drag={a,dx:a.x-p.x,dy:a.y-p.y,group:connected(a),startX:ev.clientX,startY:ev.clientY,dragging:false,longPressed:false,timer:null};drag.timer=setTimeout(()=>{if(drag&&!drag.dragging){a.noAutoBondUntil=Date.now()+5000;disconnectAtom(a);drag.group=[a];drag.longPressed=true;notify('Disconnected — auto-bonding paused for 5 seconds');}},650);}else select(null);canvas.setPointerCapture(ev.pointerId)}});
