@@ -198,8 +198,10 @@ function applyIonicForces(){
   const min=atomRadius(a)+atomRadius(b)+.24;
   // Coulomb-like attraction/repulsion, with a firm short-range exclusion.
   const chargeForce=.075*a.charge*b.charge/(r*r+.3);
-  const contactForce=r<min?(min-r)*.42:0;
-  const magnitude=-chargeForce+contactForce;
+  // The contact term must point away from the other atom, opposite the
+  // attractive direction. This creates a stable minimum separation.
+  const contactForce=r<min?(min-r)*.8:0;
+  const magnitude=-chargeForce-contactForce;
   const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
   forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
   forces.get(rb).x-=fx;forces.get(rb).y-=fy;forces.get(rb).z-=fz;
@@ -209,7 +211,7 @@ function applyIonicForces(){
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
-  root.vx*=.92;root.vy*=.92;root.vz*=.92;
+  root.vx*=.82;root.vy*=.82;root.vz*=.82;
   const v=Math.hypot(root.vx,root.vy,root.vz);
   if(v>.075){root.vx*=.075/v;root.vy*=.075/v;root.vz*=.075/v}
   const dx=root.vx,dy=root.vy,dz=root.vz;
