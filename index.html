@@ -50,7 +50,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 .bond-circle:active{cursor:grabbing}
 .neighbor-row{transition:background .15s,border-color .15s;border-radius:8px;padding-left:7px!important;padding-right:7px!important}
 .neighbor-row.bond-drop-target{background:#123c38;border:1px dashed #42e6b5}
-.bond-help{font-size:11px;color:var(--muted);margin-top:5px}
+.bond-help{font-size:11px;color:var(--muted);margin-top:5px}.bond-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px}.bond-table th{text-align:left;color:var(--muted);font-weight:650;padding:7px 5px;border-bottom:1px solid var(--line)}.bond-table td{padding:8px 5px;border-bottom:1px solid var(--line);vertical-align:middle}.bond-table tr:last-child td{border-bottom:0}.bond-dots{display:flex;gap:5px;min-height:25px;align-items:center;flex-wrap:wrap}.bond-dot{width:19px;height:19px;flex:0 0 19px;border-radius:50%;border:2px solid #42e6b5;background:radial-gradient(circle at 35% 30%,#baffed,#20b98f 58%,#08785d);box-shadow:0 0 8px #42e6b555;cursor:grab;padding:0}.bond-dot:active{cursor:grabbing}.bond-table tr.bond-drop-target td{background:#123c38}.bond-supply.bond-drop-target{background:#123c38;border:1px dashed #42e6b5;border-radius:8px;padding:7px}
 #toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#17263a;border:1px solid #3a506c;border-radius:9px;padding:9px 13px;font-size:12px;opacity:0;transition:.2s;pointer-events:none}
 #toast.show{opacity:1}
 @media(max-width:900px){main{grid-template-columns:190px minmax(0,1fr);}.right{display:none}.periodic{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -118,7 +118,7 @@ const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-4,7,9);worl
 const fill=new THREE.PointLight(0x4c9dff,30,30);fill.position.set(5,-3,6);world.add(fill);
 const floorGrid=new THREE.GridHelper(24,24,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
 const atomGroup=new THREE.Group();world.add(atomGroup);
-let atoms=[],bonds=[],selected=null,groupSelected=false,autoBond=true,nextId=1,drag=null,rotating=null,hovered=null,chosenBondOrder=1;
+let atoms=[],bonds=[],selected=null,groupSelected=false,autoBond=true,nextId=1,drag=null,rotating=null,hovered=null;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
 function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
@@ -361,30 +361,29 @@ function flashTarget(a){
  a.targetFlash={mesh,material};
 }
 function renderBondCircles(remaining){
- const supply=document.getElementById('bondCircles'),help=document.getElementById('bondHelp');
- supply.innerHTML='';
+ const supply=document.getElementById('bondCircles'),help=document.getElementById('bondHelp');supply.innerHTML='';
+ supply.ondragover=ev=>{if(ev.dataTransfer.types.includes('owned-bond-circle')){ev.preventDefault();ev.dataTransfer.dropEffect='move';supply.classList.add('bond-drop-target')}};
+ supply.ondragleave=()=>supply.classList.remove('bond-drop-target');
+ supply.ondrop=ev=>{const data=ev.dataTransfer.getData('owned-bond-circle');if(!data)return;ev.preventDefault();supply.classList.remove('bond-drop-target');const [ownerId,targetId]=data.split(':').map(Number);if(!selected||groupSelected||ownerId!==selected.id)return;returnBondCircle(atoms.find(x=>x.id===targetId))};
  if(!selected||groupSelected){help.textContent='Select an individual atom to see its available bond circles.';return}
- if(remaining<=0){help.textContent='No bond circles left. Remove a bond to free one.';return}
- help.textContent='Drag a circle onto an atom in the neighbors list. Each circle adds one bond unit.';
- for(let i=0;i<remaining;i++){
-  const circle=document.createElement('div');
-  circle.className='bond-circle';circle.draggable=true;
-  circle.title='Drag this bond circle onto a nearby atom';
-  circle.setAttribute('aria-label','Available bond');
-  circle.addEventListener('dragstart',ev=>{ev.dataTransfer.setData('bond-circle',String(selected.id));ev.dataTransfer.effectAllowed='move';circle.style.opacity='.45'});
-  circle.addEventListener('dragend',()=>{circle.style.opacity='1'});
-  supply.appendChild(circle);
- }
+ help.textContent=remaining>0?'Drag a bonded circle from the table back here to take it back.':'No unused circles. Drag one of your bonded circles here to take it back.';
+ for(let i=0;i<remaining;i++){const circle=document.createElement('div');circle.className='bond-circle';circle.draggable=true;circle.title='Available bond unit';circle.setAttribute('aria-label','Available bond');circle.addEventListener('dragstart',ev=>{ev.dataTransfer.setData('bond-circle',String(selected.id));ev.dataTransfer.effectAllowed='move';circle.style.opacity='.45'});circle.addEventListener('dragend',()=>circle.style.opacity='1');supply.appendChild(circle)}
+}
+function returnBondCircle(target){
+ if(!selected||groupSelected||!target||target===selected)return;
+ const bond=bonds.find(b=>(b.a===selected&&b.b===target)||(b.a===target&&b.b===selected));if(!bond){notify('That atom has no bond to take back');return}
+ bond.order--;
+ if(bond.order<=0){atomGroup.remove(bond.line);bond.a.bonded=bond.a.bonded.filter(x=>x!==bond.b);bond.b.bonded=bond.b.bonded.filter(x=>x!==bond.a);bonds=bonds.filter(x=>x!==bond)}
+ else rebuildBondVisual(bond);
+ solveBondConstraints();select(selected);flashTarget(target);notify(bond.order>0?'Took back one bond unit':'Bond removed');
 }
 function dropBondCircle(target,sourceId){
  if(!selected||groupSelected||Number(sourceId)!==selected.id||!target||target===selected)return;
  if(!isCommonPair(selected.s,target.s)){notify('These atoms are not supported by the covalent bonding model');return}
- const existing=bonds.find(b=>(b.a===selected&&b.b===target)||(b.a===target&&b.b===selected));
- const nextOrder=(existing?.order||0)+1;
+ const existing=bonds.find(b=>(b.a===selected&&b.b===target)||(b.a===target&&b.b===selected)),nextOrder=(existing?.order||0)+1;
  if(nextOrder>3){notify('This bond is already triple');return}
  if(bondValence(selected)+1>bondCapacity(selected)||bondValence(target)+1>bondCapacity(target)){notify('One of these atoms has no bonding capacity left');return}
- if(addBond(selected,target,nextOrder)){solveBondConstraints();select(selected);flashTarget(target);notify(['','Single bond added','Double bond formed','Triple bond formed'][nextOrder])}
- else notify('Could not add that bond');
+ if(addBond(selected,target,nextOrder)){solveBondConstraints();select(selected);flashTarget(target);notify(['','Single bond added','Double bond formed','Triple bond formed'][nextOrder])}else notify('Could not add that bond');
 }
 function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
 function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
@@ -425,11 +424,22 @@ function updateUI(){
  const near=groupSelected?[]:atoms.filter(other=>other!==selected&&isCovalentElement(selected.s)&&isCovalentElement(other.s)&&isCommonPair(selected.s,other.s)&&new THREE.Vector3(selected.x-other.x,selected.y-other.y,(selected.z||0)-(other.z||0)).length()<4.2).sort((a,b)=>new THREE.Vector3(selected.x-a.x,selected.y-a.y,(selected.z||0)-(a.z||0)).length()-new THREE.Vector3(selected.x-b.x,selected.y-b.y,(selected.z||0)-(b.z||0)).length());
  neighborBox.innerHTML='';
  if(groupSelected){const msg=document.createElement('div');msg.className='empty';msg.textContent='Whole molecule selected. Click an atom in the 3D scene or press “Select atom” to inspect and edit its individual bonds.';neighborBox.appendChild(msg)}else{
- const controls=document.createElement('div');controls.style.cssText='display:flex;gap:5px;flex-wrap:wrap;margin:0 0 9px';
- [1,2,3].forEach(order=>{const btn=document.createElement('button');btn.textContent=['Single','Double','Triple'][order-1];btn.classList.toggle('active',chosenBondOrder===order);btn.onclick=()=>{chosenBondOrder=order;updateUI()};controls.appendChild(btn)});
- neighborBox.appendChild(controls);
+ const table=document.createElement('table');table.className='bond-table';const thead=document.createElement('thead'),hr=document.createElement('tr');
+ ['Nearby atom','Bond circles','Free'].forEach(t=>{const th=document.createElement('th');th.textContent=t;hr.appendChild(th)});thead.appendChild(hr);table.appendChild(thead);const tbody=document.createElement('tbody');table.appendChild(tbody);neighborBox.appendChild(table);
  if(!near.length){const msg=document.createElement('div');msg.className='empty';msg.textContent='No compatible atoms nearby. Move another compatible atom closer.';neighborBox.appendChild(msg)}
- near.forEach(other=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 0;border-top:1px solid var(--line)';row.title='Click to highlight this atom in the 3D lab';row.style.cursor='pointer';row.addEventListener('click',()=>flashTarget(other));row.classList.add('neighbor-row');row.addEventListener('dragover',ev=>{if(ev.dataTransfer.types.includes('bond-circle')){ev.preventDefault();ev.dataTransfer.dropEffect='move';row.classList.add('bond-drop-target')}});row.addEventListener('dragleave',()=>row.classList.remove('bond-drop-target'));row.addEventListener('drop',ev=>{const sourceId=ev.dataTransfer.getData('bond-circle');if(!sourceId)return;ev.preventDefault();ev.stopPropagation();row.classList.remove('bond-drop-target');dropBondCircle(other,sourceId)});const label=document.createElement('span');const existing=bonds.find(b=>(b.a===selected&&b.b===other)||(b.a===other&&b.b===selected));const otherRemaining=Math.max(0,bondCapacity(other)-bondValence(other));label.textContent=other.s+' #'+other.id+' · '+(existing?'bond ×'+existing.order+' · upgrade':'unbonded')+' · '+otherRemaining+' left';const btn=document.createElement('button');btn.textContent=existing?'Upgrade ×'+chosenBondOrder:'Bond ×'+chosenBondOrder;const increase=chosenBondOrder-(existing?.order||0);btn.disabled=increase<=0||used+increase>cap||bondValence(other)+increase>bondCapacity(other);btn.onclick=()=>{if(addBond(selected,other,chosenBondOrder)){solveBondConstraints();select(selected);notify((existing?'Upgraded to ':'Formed ')+['single','double','triple'][chosenBondOrder-1]+' bond')}else notify('Not enough covalent bonding capacity for that bond order')};row.append(label,btn);neighborBox.appendChild(row)});
+ near.forEach(other=>{
+  const row=document.createElement('tr');row.title='Click to highlight this atom in the 3D lab';row.style.cursor='pointer';row.addEventListener('click',()=>flashTarget(other));
+  row.addEventListener('dragover',ev=>{if(ev.dataTransfer.types.includes('bond-circle')){ev.preventDefault();ev.dataTransfer.dropEffect='move';row.classList.add('bond-drop-target')}});
+  row.addEventListener('dragleave',()=>row.classList.remove('bond-drop-target'));
+  row.addEventListener('drop',ev=>{const sourceId=ev.dataTransfer.getData('bond-circle');if(!sourceId)return;ev.preventDefault();ev.stopPropagation();row.classList.remove('bond-drop-target');dropBondCircle(other,sourceId)});
+  const atomCell=document.createElement('td');atomCell.textContent=other.s+' #'+other.id;
+  const bondCell=document.createElement('td'),dots=document.createElement('div');dots.className='bond-dots';
+  const existing=bonds.find(b=>(b.a===selected&&b.b===other)||(b.a===other&&b.b===selected));
+  if(existing){for(let i=0;i<existing.order;i++){const dot=document.createElement('div');dot.className='bond-dot';dot.draggable=true;dot.title='Drag this circle back to your available circles to remove one bond unit';dot.addEventListener('dragstart',ev=>{ev.stopPropagation();ev.dataTransfer.setData('owned-bond-circle',selected.id+':'+other.id);ev.dataTransfer.effectAllowed='move'});dots.appendChild(dot)}}else{const none=document.createElement('span');none.className='muted';none.textContent='—';dots.appendChild(none)}
+  bondCell.appendChild(dots);const freeCell=document.createElement('td');freeCell.textContent=Math.max(0,bondCapacity(other)-bondValence(other))+' / '+bondCapacity(other);
+  row.append(atomCell,bondCell,freeCell);tbody.appendChild(row);
+ });
+
  }
  const over=list.filter(a=>bondValence(a)>bondCapacity(a));
  v.textContent=over.length?'Needs review':list.length===1?'Single atom':'Bonded structure';v.className='status '+(over.length?'warn':'good');
