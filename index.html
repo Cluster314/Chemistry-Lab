@@ -569,6 +569,15 @@ function formula(list,ionic=false){
  }
  return symbols.sort((a,b)=>['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?counts[s]:'' )).join('')||'—';
 }
+function estimatedFormalCharge(atom){
+ const valenceElectrons=({H:1,B:3,C:4,N:5,O:6,F:7,P:5,S:6,Cl:7,Br:7})[atom.s]??def(atom.s).v;
+ const order=bondValence(atom),lonePairs=Math.max(0,Math.floor((valenceElectrons-order)/2));
+ return {charge:valenceElectrons-(2*lonePairs+order),lonePairs,electronCount:2*lonePairs+2*order};
+}
+function hasOctetOrDuet(atom){
+ const estimate=estimatedFormalCharge(atom);
+ return atom.s==='H'?estimate.electronCount===2:estimate.electronCount===8;
+}
 function chemistryAssessment(list){
  const localBonds=bonds.filter(b=>!b.ionic&&list.includes(b.a)&&list.includes(b.b));
  const notes=[];
@@ -629,7 +638,7 @@ function updateUI(){
  });
 
  }
- const over=list.filter(a=>bondValence(a)>bondCapacity(a));
+ const over=list.filter(a=>bondValence(a)>bondCapacity(a)&&!hasOctetOrDuet(a));
  v.textContent=over.length?'Needs review':list.length===1?'Single atom':'Bonded structure';v.className='status '+(over.length?'warn':'good');
  const angleReadings=list.flatMap(center=>{const ns=center.bonded.filter(n=>list.includes(n));if(ns.length<2)return[];const vals=[];for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const q=new THREE.Vector3(ns[i].x-center.x,ns[i].y-center.y,(ns[i].z||0)-(center.z||0)).normalize(),w=new THREE.Vector3(ns[j].x-center.x,ns[j].y-center.y,(ns[j].z||0)-(center.z||0)).normalize();vals.push(center.s+': '+(Math.acos(THREE.MathUtils.clamp(q.dot(w),-1,1))*180/Math.PI).toFixed(1)+'°')}return vals});
  const electronCount=selected.electrons??def(selected.s).z,configuration=formatElectronConfiguration(electronCount),valenceData=valenceShellData(electronCount);
