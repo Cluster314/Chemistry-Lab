@@ -253,7 +253,9 @@ function applyIonicForces(){
 }
 function settleImportedIonsImmediately(){
  const ionicBonds=bonds.filter(b=>b.ionic);
- for(let pass=0;pass<12;pass++){
+ if(!ionicBonds.length)return;
+ for(let pass=0;pass<32;pass++){
+  let largestError=0;
   for(const bond of ionicBonds){
    const a=bond.a,b=bond.b;
    const groupA=connected(a),groupB=connected(b);
@@ -262,27 +264,25 @@ function settleImportedIonsImmediately(){
    const distance=Math.hypot(dx,dy,dz)||.001;
    const target=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
    const correction=target-distance;
-   if(Math.abs(correction)<.0001)continue;
+   largestError=Math.max(largestError,Math.abs(correction));
+   if(Math.abs(correction)<.00001)continue;
    const ux=dx/distance,uy=dy/distance,uz=dz/distance;
-   const totalMass=groupA.length+groupB.length;
-   const shiftA=-correction*groupB.length/totalMass;
-   const shiftB=correction*groupA.length/totalMass;
-   groupA.forEach(atom=>{
-    atom.x+=ux*shiftA;atom.y+=uy*shiftA;atom.z=(atom.z||0)+uz*shiftA;
-    atom.group.position.set(atom.x,atom.y,atom.z);
-   });
-   groupB.forEach(atom=>{
-    atom.x+=ux*shiftB;atom.y+=uy*shiftB;atom.z=(atom.z||0)+uz*shiftB;
+   const moveA=groupA.length>=groupB.length;
+   const movingGroup=moveA?groupB:groupA;
+   const shift=moveA?correction:-correction;
+   movingGroup.forEach(atom=>{
+    atom.x+=ux*shift;atom.y+=uy*shift;atom.z=(atom.z||0)+uz*shift;
     atom.group.position.set(atom.x,atom.y,atom.z);
    });
   }
+  if(largestError<.0001)break;
  }
- const movedGroups=new Set();
+ const affected=new Set();
  ionicBonds.forEach(bond=>{
-  connected(bond.a).forEach(atom=>movedGroups.add(atom));
-  connected(bond.b).forEach(atom=>movedGroups.add(atom));
+  connected(bond.a).forEach(atom=>affected.add(atom));
+  connected(bond.b).forEach(atom=>affected.add(atom));
  });
- movedGroups.forEach(atom=>{atom.vx=0;atom.vy=0;atom.vz=0});
+ affected.forEach(atom=>{atom.vx=0;atom.vy=0;atom.vz=0});
 }
 function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
