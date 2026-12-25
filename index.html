@@ -84,7 +84,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 <section class="panel right">
  <div class="panel-head">Molecule inspector</div>
  <div class="right-content">
-  <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span><div class="actions"><button id="selectMolecule">Select whole molecule</button><button id="selectAtom">Select atom</button></div></div>
+  <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span><div class="actions"><button id="selectMolecule">Select whole molecule</button><button id="selectAtom">Select atom</button></div><div class="actions"><button id="resonanceShift" style="display:none">Shift resonance</button></div></div>
   <div class="stat"><label>SELECTED ATOM</label><strong id="selectedAtom">—</strong><div id="atomStats" class="muted" style="margin-top:6px">Choose an atom in the scene.</div><div id="bondCircles" class="bond-supply"></div><div id="bondHelp" class="bond-help">Drag a circle onto an atom in the 3D lab to create a bond.</div><div class="actions"><button id="transferElectron" disabled>Transfer electron to…</button></div><div id="ionStatus" class="muted" style="margin-top:7px">Neutral atom · 0 charge</div></div>
   <div class="stat"><label>COVALENT NEIGHBORS</label><div id="neighbors" class="empty">Select an atom to see nearby atoms it could bond with.</div></div>
   <div class="stat"><label>CONNECTED MOLECULE</label><strong id="atominfo">0</strong><div class="muted" style="margin-top:5px">atoms</div></div>
@@ -508,6 +508,35 @@ function dropBondCircle(target,sourceId){
 }
 function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
 function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
+function findResonanceShifts(list){
+ const local=bonds.filter(b=>!b.ionic&&list.includes(b.a)&&list.includes(b.b));
+ const moves=[];
+ for(let i=0;i<local.length;i++)for(let j=i+1;j<local.length;j++){
+  const first=local[i],second=local[j];
+  if(Math.abs(first.order-second.order)!==1)continue;
+  if(!([1,2].includes(first.order)&&[1,2].includes(second.order)))continue;
+  let middle=null,outerA=null,outerB=null;
+  if(first.a===second.a){middle=first.a;outerA=first.b;outerB=second.b}
+  else if(first.a===second.b){middle=first.a;outerA=first.b;outerB=second.a}
+  else if(first.b===second.a){middle=first.b;outerA=first.a;outerB=second.b}
+  else if(first.b===second.b){middle=first.b;outerA=first.a;outerB=second.a}
+  if(!middle||outerA===outerB)continue;
+  if(![outerA,middle,outerB].every(a=>['B','C','N','O','P','S'].includes(a.s)))continue;
+  moves.push({first,second,middle,outerA,outerB});
+ }
+ return moves;
+}
+function shiftResonance(list){
+ const moves=findResonanceShifts(list);
+ if(!moves.length)return notify('No simple adjacent single/double-bond shift found');
+ const move=moves[0],oldFirst=move.first.order;
+ move.first.order=move.second.order;
+ move.second.order=oldFirst;
+ [move.first,move.second].forEach(b=>{rebuildBondVisual(b);updateBond(b)});
+ updateUI();
+ notify('Resonance contributor shifted · formal charges recalculated');
+}
+
 function disconnectAtom(a){const attached=bonds.filter(b=>b.a===a||b.b===a);attached.forEach(b=>{b.line.parent?.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a)});bonds=bonds.filter(b=>!attached.includes(b));select(a);updateUI();notify(attached.length?`Disconnected ${a.s} from ${attached.length} bond${attached.length===1?'':'s'}`:'Atom has no bonds to disconnect')}
 function ionicGroup(start){
  const members=new Set(connected(start));
@@ -566,8 +595,14 @@ function updateUI(){
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
- if(!selected){v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';document.getElementById('bondCircles').innerHTML='';document.getElementById('bondHelp').textContent='Select an individual atom to see its available bond circles.';document.getElementById('transferElectron').disabled=true;document.getElementById('transferElectron').style.display=ionicMode?'':'none';document.getElementById('ionStatus').style.display=ionicMode?'':'none';neighborBox.parentElement.style.display=ionicMode?'':'none';neighborBox.textContent='Select an ion to see nearby ions.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';return}
+ if(!selected){v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';document.getElementById('bondCircles').innerHTML='';document.getElementById('bondHelp').textContent='Select an individual atom to see its available bond circles.';document.getElementById('transferElectron').disabled=true;document.getElementById('transferElectron').style.display=ionicMode?'':'none';document.getElementById('ionStatus').style.display=ionicMode?'':'none';neighborBox.parentElement.style.display=ionicMode?'':'none';neighborBox.textContent='Select an ion to see nearby ions.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';document.getElementById('resonanceShift').style.display='none';return}
  const cap=bondCapacity(selected),used=bondValence(selected),remaining=Math.max(0,cap-used);
+ const resonanceButton=document.getElementById('resonanceShift');
+ const resonanceMoves=findResonanceShifts(list);
+ resonanceButton.style.display=!ionicMode&&resonanceMoves.length?'':'none';
+ resonanceButton.disabled=!resonanceMoves.length;
+ resonanceButton.textContent='Shift resonance ('+resonanceMoves.length+')';
+
  selectedLabel.textContent=groupSelected?'Whole molecule · '+formula(list):selected.s+' #'+selected.id+' · '+def(selected.s).n;
  stats.textContent=groupSelected?list.length+' atoms · '+bonds.filter(b=>list.includes(b.a)&&list.includes(b.b)).length+' covalent bonds':'Covalent bond capacity: '+cap+' · Used: '+used+' · Remaining: '+remaining;
  const bondSupply=document.getElementById('bondCircles'),bondHelp=document.getElementById('bondHelp');bondSupply.style.display=ionicMode?'none':'';bondHelp.style.display=ionicMode?'none':'';if(!ionicMode)renderBondCircles(remaining);document.querySelector('#neighbors').parentElement.style.display=ionicMode?'':'none';document.querySelector('#neighbors').parentElement.querySelector('label').textContent='NEARBY IONS';document.querySelector('#bondinfo').parentElement.style.display=ionicMode?'none':'';const transferButton=document.getElementById('transferElectron');transferButton.style.display=ionicMode?'':'none';transferButton.disabled=!ionicMode||groupSelected;transferButton.textContent=transferFrom?'Cancel electron transfer':'Transfer electron to…';document.getElementById('ionStatus').style.display=ionicMode?'':'none';document.getElementById('ionStatus').textContent=selected.s+' · '+selected.electrons+' electrons · charge '+(selected.charge>0?'+':'')+selected.charge+(selected.charge===0?' (neutral)':' (ion)')+(transferFrom?' · Choose a receiving atom':'');
@@ -748,6 +783,7 @@ async function importFromPubChem(){
  }catch(err){notify(err.message||'Could not import molecule')}
  finally{btn.disabled=false;btn.textContent='Import from PubChem'}
 }
+document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonance(connected(selected))};
 document.getElementById('lookup').onclick=importFromPubChem;document.getElementById('moleculeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')importFromPubChem()});
 function animate(){requestAnimationFrame(animate);applyIonicForces();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
