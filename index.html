@@ -354,9 +354,8 @@ function solveBondConstraints(){
    b.a.group.position.set(b.a.x,b.a.y,b.a.z);b.b.group.position.set(b.b.x,b.b.y,b.b.z);
   }
   repelCloseBonds();
-  if(!ionicMode){
-   for(const center of atoms){
-    const links=bonds.filter(b=>b.constrain&&!b.ionic&&!b.a.charge&&!b.b.charge&&(b.a===center||b.b===center));
+  for(const center of atoms){
+    const links=bonds.filter(b=>b.constrain&&!b.ionic&&(b.a===center||b.b===center));
     if(links.length<2)continue;
     const c=new THREE.Vector3(center.x,center.y,center.z||0);
     const corrections=new Map();
@@ -390,7 +389,6 @@ function solveBondConstraints(){
      atom.x+=delta.x;atom.y+=delta.y;atom.z=(atom.z||0)+delta.z;
      atom.group.position.set(atom.x,atom.y,atom.z);
     }
-   }
   }
  }
  // Angle corrections can slightly change bond lengths when an atom belongs
@@ -695,7 +693,8 @@ function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
 function isIonicSDFConnection(a,b){
- return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
+ const ea=def(a.symbol),eb=def(b.symbol);
+ return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&ea&&eb&&(ea.metal||eb.metal)&&ea.metal!==eb.metal);
 }
 function removeImportedIonicNoodle(bond){
  if(!bond||!bond.line)return false;
