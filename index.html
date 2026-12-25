@@ -345,7 +345,7 @@ function solveBondConstraints(){
   repelCloseBonds();
   if(!ionicMode){
    for(const center of atoms){
-    const links=bonds.filter(b=>b.constrain&&(b.a===center||b.b===center));
+    const links=bonds.filter(b=>b.constrain&&!b.ionic&&!b.a.charge&&!b.b.charge&&(b.a===center||b.b===center));
     if(links.length<2)continue;
     const c=new THREE.Vector3(center.x,center.y,center.z||0);
     const corrections=new Map();
