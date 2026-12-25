@@ -270,6 +270,13 @@ function applyIonicForces(){
 function settleImportedIonsImmediately(){
  const ionicBonds=bonds.filter(b=>b.ionic);
  if(!ionicBonds.length)return;
+ const structureCenters=new Map();
+ for(const atom of atoms){
+  if(!atom.structureId)continue;
+  const center=structureCenters.get(atom.structureId)||{x:0,y:0,z:0,count:0};
+  center.x+=atom.x;center.y+=atom.y;center.z+=atom.z||0;center.count++;
+  structureCenters.set(atom.structureId,center);
+ }
  for(let pass=0;pass<32;pass++){
   let largestError=0;
   for(const bond of ionicBonds){
@@ -292,6 +299,24 @@ function settleImportedIonsImmediately(){
    });
   }
   if(largestError<.0001)break;
+ }
+ const correctedCenters=new Map();
+ for(const atom of atoms){
+  if(!atom.structureId||!structureCenters.has(atom.structureId))continue;
+  const center=correctedCenters.get(atom.structureId)||{x:0,y:0,z:0,count:0};
+  center.x+=atom.x;center.y+=atom.y;center.z+=atom.z||0;center.count++;
+  correctedCenters.set(atom.structureId,center);
+ }
+ for(const [id,original] of structureCenters){
+  const corrected=correctedCenters.get(id);
+  if(!corrected||!corrected.count)continue;
+  const dx=original.x/original.count-corrected.x/corrected.count;
+  const dy=original.y/original.count-corrected.y/corrected.count;
+  const dz=original.z/original.count-corrected.z/corrected.count;
+  atoms.filter(atom=>atom.structureId===id).forEach(atom=>{
+   atom.x+=dx;atom.y+=dy;atom.z=(atom.z||0)+dz;
+   atom.group.position.set(atom.x,atom.y,atom.z);
+  });
  }
  const affected=new Set();
  ionicBonds.forEach(bond=>{
