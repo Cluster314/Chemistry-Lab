@@ -226,7 +226,7 @@ function applyIonicForces(){
    ? (isImportedPair?.45:.075)*a.charge*b.charge/(r*r+.3):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .004*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
-  const oppositeIonPair=!!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
+  const oppositeIonPair=isImportedPair&&!!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
   const contactForce=!oppositeIonPair&&r<min?(min-r)*.8:0;
   const magnitude=oppositeIonPair?.045*(r-min):-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
