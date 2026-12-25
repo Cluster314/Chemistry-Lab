@@ -721,8 +721,12 @@ async function importFromPubChem(){
   });
   importedBonds.forEach(({bond,sourceBond})=>{
    const atomA=parsed.atoms[sourceBond.a],atomB=parsed.atoms[sourceBond.b];
-   if(isIonicSDFConnection(atomA,atomB)){bond.ionic=true;if(removeImportedIonicNoodle(bond))ionicCount++}
-   else covalentCount++;
+   if(isIonicSDFConnection(atomA,atomB)){
+    bond.ionic=true;
+    bond.a.bonded=bond.a.bonded.filter(atom=>atom!==bond.b);
+    bond.b.bonded=bond.b.bonded.filter(atom=>atom!==bond.a);
+    if(removeImportedIonicNoodle(bond))ionicCount++;
+   }else covalentCount++;
   });
   select(made[0]);updateUI();
   const chargeCount=parsed.atoms.filter(a=>a.charge!==0).length;
