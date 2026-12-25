@@ -129,12 +129,14 @@ const world=new THREE.Scene();const camera=new THREE.PerspectiveCamera(42,1,.1,1
 world.add(new THREE.HemisphereLight(0xdceeff,0x28354a,2.1));
 const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-4,7,9);world.add(key);
 const fill=new THREE.PointLight(0x4c9dff,30,30);fill.position.set(5,-3,6);world.add(fill);
-const floorGrid=new THREE.GridHelper(24,24,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
+const floorGrid=new THREE.GridHelper(2000,2000,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
 const atomGroup=new THREE.Group();world.add(atomGroup);
 let atoms=[],bonds=[],selected=null,groupSelected=false,ionicMode=false,transferFrom=null,pendingBondSource=null,nextId=1,drag=null,rotating=null,hovered=null;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
-function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+let viewX=0,viewY=0;
+function moveView(dx,dy){viewX+=dx;viewY+=dy;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0)}
+function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();camera.lookAt(viewX,viewY,0)}
 new ResizeObserver(resize).observe(scene);resize();
 function def(s){return elements.find(e=>e.s===s)}
 function addAtom(s,x=0,y=0,z=0){const e=def(s);if(!e)return;const g=new THREE.Group();const geo=new THREE.SphereGeometry(e.r,40,32);const mat=new THREE.MeshPhysicalMaterial({color:e.c,metalness:.08,roughness:.19,clearcoat:1,clearcoatRoughness:.08});const mesh=new THREE.Mesh(geo,mat);mesh.userData.atomId=nextId;g.add(mesh);const glow=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.035,32,24),new THREE.MeshBasicMaterial({color:e.c,transparent:true,opacity:.07,side:THREE.BackSide}));g.add(glow);g.position.set(x,y,z);g.userData.atomId=nextId;atomGroup.add(g);const ring=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.09,40,32),new THREE.MeshBasicMaterial({color:0x42e6b5,side:THREE.BackSide,transparent:true,opacity:1,depthWrite:false}));ring.visible=false;g.add(ring);const a={id:nextId++,s,x,y,z,group:g,mesh,ring,bonded:[],charge:0,electrons:e.z,structureId:null,vx:0,vy:0,vz:0,chargeBadge:null};atoms.push(a);select(a);updateUI();return a}
@@ -809,9 +811,18 @@ function deleteSelectedAtom(){if(selected)deleteAtoms([selected])}
 function deleteSelectedStructure(){if(selected)deleteAtoms(connected(selected))}
 document.getElementById('delete').onclick=deleteSelectedStructure;
 document.addEventListener('keydown',e=>{
- if(e.key!=='Delete'||e.ctrlKey||e.altKey||e.metaKey)return;
  const active=document.activeElement;
  if(active&&(active.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(active.tagName)))return;
+ if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+  e.preventDefault();
+  const step=e.shiftKey?2.4:0.8;
+  if(e.key==='ArrowLeft')moveView(-step,0);
+  if(e.key==='ArrowRight')moveView(step,0);
+  if(e.key==='ArrowUp')moveView(0,step);
+  if(e.key==='ArrowDown')moveView(0,-step);
+  return;
+ }
+ if(e.key!=='Delete'||e.ctrlKey||e.altKey||e.metaKey)return;
  if(!selected)return;
  e.preventDefault();
  if(e.shiftKey)deleteSelectedStructure();
