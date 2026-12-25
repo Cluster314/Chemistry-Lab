@@ -203,6 +203,19 @@ function applyIonicForces(){
   members.forEach(a=>componentOf.set(a,root));components.set(root,members);
  }
  const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()]));
+ const neutralRepulsionPairs=new Set();
+ const addNeutralNeighbors=(ion,opposite)=>{
+  if(!ion?.charge||!opposite?.charge||Math.sign(ion.charge)===Math.sign(opposite.charge))return;
+  opposite.bonded.forEach(neutral=>{
+   if(!neutral.charge)neutralRepulsionPairs.add(ion.id+':'+neutral.id);
+  });
+ };
+ importedIonicBonds.forEach(bond=>{addNeutralNeighbors(bond.a,bond.b);addNeutralNeighbors(bond.b,bond.a)});
+ if(ionicMode)for(let i=0;i<atoms.length;i++)for(let j=i+1;j<atoms.length;j++){
+  if(atoms[i].charge&&atoms[j].charge&&Math.sign(atoms[i].charge)!==Math.sign(atoms[j].charge)){
+   addNeutralNeighbors(atoms[i],atoms[j]);addNeutralNeighbors(atoms[j],atoms[i]);
+  }
+ }
  for(let i=0;i<atoms.length;i++)for(let j=i+1;j<atoms.length;j++){
   const a=atoms[i],b=atoms[j],ra=componentOf.get(a),rb=componentOf.get(b);
   if(ra===rb)continue;
@@ -211,7 +224,7 @@ function applyIonicForces(){
   const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
   const electrostatic= a.charge&&b.charge&&(ionicMode||isImportedPair)
    ? (isImportedPair?.45:.075)*a.charge*b.charge/(r*r+.3):0;
-  const chargeNeutralRepulsion=(ionicMode||importedIonicBonds.length)&&((a.charge&&!b.charge)||(b.charge&&!a.charge))
+  const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .004*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
   const contactForce=r<min?(min-r)*.8:0;
   const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
