@@ -240,11 +240,13 @@ function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
 const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Li:{capacity:0},K:{capacity:0},Ca:{capacity:0},Si:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0}};
 function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
-function canExtendPiSystem(a,order=1){
- return order===1&&bondValence(a)===bondCapacity(a)&&['B','C','N','O','P','S'].includes(a.s)&&bonds.some(b=>!b.ionic&&(b.a===a||b.b===a)&&b.order>=2);
+function canExtendPiSystem(a,order=1,other=null){
+ if(order!==1||a.s!=='O'||other?.s!=='O'||bondValence(a)!==bondCapacity(a))return false;
+ const component=connected(a),oxygenCount=component.filter(x=>x.s==='O').length;
+ return oxygenCount===2&&bonds.some(b=>!b.ionic&&(b.a===a||b.b===a)&&b.order===2&&(b.a.s==='O'&&b.b.s==='O'));
 }
-function hasBondCapacity(a,order=1){
- return bondValence(a)+order<=bondCapacity(a)||canExtendPiSystem(a,order);
+function hasBondCapacity(a,order=1,other=null){
+ return bondValence(a)+order<=bondCapacity(a)||canExtendPiSystem(a,order,other);
 }
 function isCovalentElement(s){return !['Li','Na','K','Be','Mg','Ca'].includes(s)}
 function idealAngle(center){
@@ -282,7 +284,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
   if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+increase>bondCapacity(a)||bondValence(b)+increase>bondCapacity(b)))return false;
   existing.order=order;rebuildBondVisual(existing);if(existing.constrain){solveBondConstraints();bonds.forEach(updateBond)}return true;
  }
- if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||!hasBondCapacity(a,order)||!hasBondCapacity(b,order)))return false;
+ if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||!hasBondCapacity(a,order,b)||!hasBondCapacity(b,order,a)))return false;
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(order)));
  for(let i=0;i<rodCount;i++){
   const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:order%1!==0&&i===rodCount-1,opacity:order%1!==0&&i===rodCount-1?.48:1});
@@ -502,7 +504,7 @@ function dropBondCircle(target,sourceId){
  if(!isCommonPair(selected.s,target.s)){notify('These atoms are not supported by the covalent bonding model');return}
  const existing=bonds.find(b=>(b.a===selected&&b.b===target)||(b.a===target&&b.b===selected)),nextOrder=(existing?.order||0)+1;
  if(nextOrder>3){notify('This bond is already triple');return}
- if(!hasBondCapacity(selected,1)||!hasBondCapacity(target,1)){notify('One of these atoms has no bonding capacity left');return}
+ if(!hasBondCapacity(selected,1,target)||!hasBondCapacity(target,1,selected)){notify('One of these atoms has no bonding capacity left');return}
  if(!existing&&!target.bonded.length&&selected.bonded.length){
   const direction=chooseBondDirection(selected);
   const position=new THREE.Vector3(selected.x,selected.y,selected.z||0).addScaledVector(direction,bondDistance(selected,target));
@@ -619,7 +621,7 @@ function updateUI(){
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
  if(!selected){v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';document.getElementById('bondCircles').innerHTML='';document.getElementById('bondHelp').textContent='Select an individual atom to see its available bond circles.';document.getElementById('transferElectron').disabled=true;document.getElementById('transferElectron').style.display=ionicMode?'':'none';document.getElementById('ionStatus').style.display=ionicMode?'':'none';neighborBox.parentElement.style.display=ionicMode?'':'none';neighborBox.textContent='Select an ion to see nearby ions.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';document.getElementById('resonanceShift').style.display='none';return}
- const cap=bondCapacity(selected),used=bondValence(selected),remaining=Math.max(0,cap-used)+(canExtendPiSystem(selected,1)?1:0);
+ const cap=bondCapacity(selected),used=bondValence(selected),remaining=Math.max(0,cap-used)+(connected(selected).filter(x=>x.s==='O').length===2&&selected.s==='O'&&bondValence(selected)===bondCapacity(selected)&&bonds.some(b=>!b.ionic&&(b.a===selected||b.b===selected)&&b.order===2&&b.a.s==='O'&&b.b.s==='O')?1:0);
  const resonanceButton=document.getElementById('resonanceShift');
  const resonanceMoves=findResonanceShifts(list);
  resonanceButton.style.display=!ionicMode&&resonanceMoves.length?'':'none';
