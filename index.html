@@ -103,8 +103,8 @@ const elements=[
  {s:'N',n:'Nitrogen',z:7,v:3,en:3.04,c:'#397be8',r:.58},
  {s:'O',n:'Oxygen',z:8,v:2,en:3.44,c:'#f04444',r:.57},
  {s:'F',n:'Fluorine',z:9,v:1,en:3.98,c:'#83d96a',r:.53},
- {s:'Na',n:'Sodium',z:11,v:1,en:.93,c:'#b8a1f0',r:.82},
- {s:'Mg',n:'Magnesium',z:12,v:2,en:1.31,c:'#62cbb5',r:.78},
+ {s:'Na',n:'Sodium',z:11,v:1,en:.93,c:'#b8a1f0',r:.82,metal:true},
+ {s:'Mg',n:'Magnesium',z:12,v:2,en:1.31,c:'#62cbb5',r:.78,metal:true},
  {s:'Si',n:'Silicon',z:14,v:4,en:1.90,c:'#e0a66b',r:.72},
  {s:'P',n:'Phosphorus',z:15,v:3,en:2.19,c:'#ef9c3c',r:.72},
  {s:'S',n:'Sulfur',z:16,v:2,en:2.58,c:'#e7d34e',r:.70},
@@ -271,6 +271,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
  atomGroup.add(line);const bond={a,b,line,order,constrain};bonds.push(bond);a.bonded.push(b);b.bonded.push(a);if(constrain)solveBondConstraints();updateBond(bond);return true;
 }
 function updateBond(b){
+ if(!b.line)return;
  const aPos=new THREE.Vector3(b.a.x,b.a.y,b.a.z||0),bPos=new THREE.Vector3(b.b.x,b.b.y,b.b.z||0);
  const axis=new THREE.Vector3().subVectors(bPos,aPos),centerDistance=axis.length();if(centerDistance<.001)return;
  const direction=axis.normalize(),gap=Math.max(.015,centerDistance-atomRadius(b.a)-atomRadius(b.b));
@@ -637,7 +638,14 @@ document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
 function isIonicSDFConnection(a,b){
  const ea=def(a.symbol),eb=def(b.symbol);
- return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&Math.abs(ea.en-eb.en)>=1.7);
+ return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&!!ea.metal!==!!eb.metal);
+}
+function removeImportedIonicNoodle(bond){
+ if(!bond||!bond.line)return false;
+ atomGroup.remove(bond.line);
+ bond.line=null;
+ bond.visualHidden=true;
+ return true;
 }
 function parsePubChemSDF(sdf){
  const lines=sdf.replace(/\r/g,'').split('\n');
