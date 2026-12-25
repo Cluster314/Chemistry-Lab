@@ -635,6 +635,10 @@ document.getElementById('separate').onclick=()=>{if(!selected)return;const list=
 function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z));const firstBond=bonds.length;edges.forEach(([i,j,o=1])=>addBond(made[i],made[j],o,true,false));bonds.slice(firstBond).forEach(b=>b.constrain=true);solveBondConstraints();select(made[0]);updateUI()}
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
+function isIonicSDFConnection(a,b){
+ const ea=def(a.symbol),eb=def(b.symbol);
+ return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&Math.abs(ea.en-eb.en)>=1.7);
+}
 function parsePubChemSDF(sdf){
  const lines=sdf.replace(/\r/g,'').split('\n');
  const countsIndex=lines.findIndex(line=>/V2000|V3000/.test(line));
@@ -702,13 +706,16 @@ async function importFromPubChem(){
    if(a.charge)setIonCharge(atom,a.charge);
    return atom;
   });
+  let covalentCount=0,ionicCount=0;
   parsed.bonds.forEach(b=>{
+   const atomA=parsed.atoms[b.a],atomB=parsed.atoms[b.b];
+   if(isIonicSDFConnection(atomA,atomB)){ionicCount++;return}
    const created=addBond(made[b.a],made[b.b],b.order,true,false);
-   if(created){const bond=bonds[bonds.length-1];bond.sourceType=b.sourceType;bond.stereo=b.stereo;bond.source='PubChem SDF'}
+   if(created){const bond=bonds[bonds.length-1];bond.sourceType=b.sourceType;bond.stereo=b.stereo;bond.source='PubChem SDF';covalentCount++}
   });
   select(made[0]);updateUI();
   const chargeCount=parsed.atoms.filter(a=>a.charge!==0).length;
-  notify('Imported '+query+' · '+made.length+' atoms · '+parsed.bonds.length+' bonds · '+chargeCount+' charged atoms');
+  notify('Imported '+query+' · '+made.length+' atoms · '+covalentCount+' covalent bonds · '+ionicCount+' ionic connections · '+chargeCount+' charged atoms');
  }catch(err){notify(err.message||'Could not import molecule')}
  finally{btn.disabled=false;btn.textContent='Import from PubChem'}
 }
