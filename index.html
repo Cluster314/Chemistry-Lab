@@ -248,6 +248,12 @@ function canExtendPiSystem(a,order=1,other=null){
 function hasBondCapacity(a,order=1,other=null){
  return bondValence(a)+order<=bondCapacity(a)||canExtendPiSystem(a,order,other);
 }
+function hasEvenElectronCountAfterBond(a,b){
+ const component=new Set([...connected(a),...connected(b)]);
+ let electrons=0;
+ for(const atom of component)electrons+=(def(atom.s)?.v??0)-(atom.charge??0);
+ return electrons%2===0;
+}
 function isCovalentElement(s){return !['Li','Na','K','Be','Mg','Ca'].includes(s)}
 function idealAngle(center){
  // Estimate the local VSEPR geometry from the number of bonded directions,
@@ -277,6 +283,9 @@ function rebuildBondVisual(b){
 }
 function addBond(a,b,order=1,force=false,constrain=true){
  if(a===b)return false;
+ if(!force&&!bonds.some(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a))&&!hasEvenElectronCountAfterBond(a,b)){
+  notify('This would create an odd-electron species (a radical). Radical bonding is not supported in this lab.');return false;
+ }
  const existing=bonds.find(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a));
  if(existing){
   if(order<=existing.order)return false;
