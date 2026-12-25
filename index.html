@@ -408,45 +408,6 @@ function solveBondConstraints(){
   }
  bonds.forEach(updateBond);
 }
-function chooseBondDirection(center,newAtom){
- const existing=center.bonded.map(n=>new THREE.Vector3(n.x-center.x,n.y-center.y,(n.z||0)-(center.z||0)).normalize());
- const angle=idealAngle(center)*Math.PI/180;
- const initial=new THREE.Vector3(newAtom.x-center.x,newAtom.y-center.y,(newAtom.z||0)-(center.z||0));
- const perpendicularTo=axis=>{
-  const basis=Math.abs(axis.x)<.75?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);
-  return new THREE.Vector3().crossVectors(axis,basis).normalize();
- };
- if(!existing.length)return initial.lengthSq()>.001?initial.normalize():new THREE.Vector3(0,0,1);
- if(existing.length===1){
-  const base=existing[0],side=perpendicularTo(base);
-  if(initial.lengthSq()>.001){
-   const projected=initial.clone().addScaledVector(base,-initial.dot(base));
-   if(projected.lengthSq()>.001)side.copy(projected.normalize());
-  }
-  return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle)).normalize();
- }
- if(existing.length===2){
-  const u=existing[0],v=existing[1],bisector=u.clone().add(v);
-  const halfCos=Math.cos(Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1))/2);
-  if(bisector.lengthSq()>.001&&halfCos>.001){
-   bisector.normalize();
-   const along=Math.max(-1,Math.min(1,Math.cos(angle)/halfCos));
-   const side=new THREE.Vector3().crossVectors(u,v).normalize();
-   if(side.lengthSq()<.001)side.copy(perpendicularTo(bisector));
-   let sign=1;
-   if(initial.lengthSq()>.001){
-    const candidate=bisector.clone().multiplyScalar(along).addScaledVector(side,Math.sqrt(Math.max(0,1-along*along)));
-    const opposite=bisector.clone().multiplyScalar(along).addScaledVector(side,-Math.sqrt(Math.max(0,1-along*along)));
-    sign=candidate.dot(initial)>=opposite.dot(initial)?1:-1;
-   }
-   return bisector.multiplyScalar(along).addScaledVector(side,sign*Math.sqrt(Math.max(0,1-along*along))).normalize();
-  }
- }
- const sum=existing.reduce((v,d)=>v.add(d),new THREE.Vector3());
- if(existing.length>=3&&sum.lengthSq()>.001)return sum.negate().normalize();
- const base=existing[0],side=perpendicularTo(base);
- return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle)).normalize();
-}
 function tryAutoBond(a){
  if(Date.now()<(a.noAutoBondUntil||0))return;
  let candidates=atoms.filter(b=>b!==a&&!a.bonded.includes(b)&&Date.now()>=(b.noAutoBondUntil||0)&&bondValence(b)<bondCapacity(b)&&bondValence(a)<bondCapacity(a))
