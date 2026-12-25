@@ -511,8 +511,11 @@ function findResonanceShifts(list){
  const moves=[];
  for(let i=0;i<local.length;i++)for(let j=i+1;j<local.length;j++){
   const first=local[i],second=local[j];
-  if(Math.abs(first.order-second.order)!==1)continue;
+  // A three-atom conjugated skeleton can start with two single bonds.
+  // The first manual resonance shift creates the single/double contributor;
+  // later shifts move the double bond to the other side.
   if(!([1,2].includes(first.order)&&[1,2].includes(second.order)))continue;
+  if(first.order===2&&second.order===2)continue;
   let middle=null,outerA=null,outerB=null;
   if(first.a===second.a){middle=first.a;outerA=first.b;outerB=second.b}
   else if(first.a===second.b){middle=first.a;outerA=first.b;outerB=second.a}
@@ -527,9 +530,14 @@ function findResonanceShifts(list){
 function shiftResonance(list){
  const moves=findResonanceShifts(list);
  if(!moves.length)return notify('No simple adjacent single/double-bond shift found');
- const move=moves[0],oldFirst=move.first.order;
- move.first.order=move.second.order;
- move.second.order=oldFirst;
+ const move=moves[0],oldFirst=move.first.order,oldSecond=move.second.order;
+ if(oldFirst===1&&oldSecond===1){
+  // Start from the neutral single-bond skeleton and create one resonance contributor.
+  move.first.order=2;
+ }else{
+  move.first.order=oldSecond;
+  move.second.order=oldFirst;
+ }
  [move.first,move.second].forEach(b=>{rebuildBondVisual(b);updateBond(b)});
  updateUI();
  notify('Resonance contributor shifted · formal charges recalculated');
