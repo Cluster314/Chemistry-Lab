@@ -221,7 +221,7 @@ function applyIonicForces(){
   });
  }
 }
-function bondValence(a){return bonds.filter(x=>x.a===a||x.b===a).reduce((n,x)=>n+x.order,0)}
+function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
 const CHEMISTRY={H:{capacity:1},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Si:{capacity:4}};
@@ -527,14 +527,14 @@ function formula(list,ionic=false){
  return symbols.sort((a,b)=>['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','F','P','S','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?counts[s]:'' )).join('')||'—';
 }
 function chemistryAssessment(list){
- const localBonds=bonds.filter(b=>list.includes(b.a)&&list.includes(b.b));
+ const localBonds=bonds.filter(b=>!b.ionic&&list.includes(b.a)&&list.includes(b.b));
  const notes=[];
  const oxygens=list.filter(a=>a.s==='O');
  for(const atom of list){
   const order=bondValence(atom),ve=({H:1,C:4,N:5,O:6,F:7,P:5,S:6,Cl:7,Na:1,Mg:2})[atom.s]??def(atom.s).v;
   const lonePairs=Math.max(0,Math.floor((ve-order)/2));
   const charge=ve-(2*lonePairs+order);
-  notes.push(`${atom.s}${atom.id}: bond-order sum ${order}; estimated lone pairs ${lonePairs}; simple formal-charge estimate ${charge>=0?'+':''}${charge}`);
+  const shownCharge=atom.charge??0;notes.push(`${atom.s}${atom.id}: covalent bond-order sum ${order}; estimated lone pairs ${lonePairs}; ${shownCharge?'imported formal charge '+(shownCharge>0?'+':'')+shownCharge:'simple formal-charge estimate '+(charge>=0?'+':'')+charge}`);
  }
  if(oxygens.length===2&&localBonds.some(b=>b.a.s==='O'&&b.b.s==='O'&&b.order===2))notes.push('O₂: represented as O=O. Real oxygen has an important triplet electronic state, which this geometry-and-valence model cannot calculate.');
  if(oxygens.length===3&&localBonds.filter(b=>b.a.s==='O'&&b.b.s==='O').length===2){
@@ -721,7 +721,7 @@ async function importFromPubChem(){
   });
   importedBonds.forEach(({bond,sourceBond})=>{
    const atomA=parsed.atoms[sourceBond.a],atomB=parsed.atoms[sourceBond.b];
-   if(isIonicSDFConnection(atomA,atomB)){if(removeImportedIonicNoodle(bond))ionicCount++}
+   if(isIonicSDFConnection(atomA,atomB)){bond.ionic=true;if(removeImportedIonicNoodle(bond))ionicCount++}
    else covalentCount++;
   });
   select(made[0]);updateUI();
