@@ -227,9 +227,8 @@ function applyIonicForces(){
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .004*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
   const oppositeIonPair=!!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
-  const ionicSpacingRepulsion=oppositeIonPair&&r<min?(-electrostatic)+(min-r)*3.5:0;
   const contactForce=!oppositeIonPair&&r<min?(min-r)*.8:0;
-  const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce-ionicSpacingRepulsion;
+  const magnitude=oppositeIonPair?.045*(r-min):-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
   const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
   forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
