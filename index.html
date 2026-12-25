@@ -637,8 +637,7 @@ function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
 function isIonicSDFConnection(a,b){
- const ea=def(a.symbol),eb=def(b.symbol);
- return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&!!ea.metal!==!!eb.metal);
+ return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
 }
 function removeImportedIonicNoodle(bond){
  if(!bond||!bond.line)return false;
