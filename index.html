@@ -489,12 +489,45 @@ function returnBondCircle(target){
  else rebuildBondVisual(bond);
  solveBondConstraints();select(selected);flashTarget(target);notify(bond.order>0?'Took back one bond unit':'Bond removed');
 }
+function chooseBondDirection(center){
+ const existing=center.bonded.map(n=>new THREE.Vector3(n.x-center.x,n.y-center.y,(n.z||0)-(center.z||0)).normalize());
+ const angle=idealAngle(center)*Math.PI/180;
+ const perpendicularTo=axis=>{
+  const basis=Math.abs(axis.x)<.75?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);
+  return new THREE.Vector3().crossVectors(axis,basis).normalize();
+ };
+ if(!existing.length)return new THREE.Vector3(0,0,1);
+ if(existing.length===1){
+  const base=existing[0],side=perpendicularTo(base);
+  return base.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle)).normalize();
+ }
+ if(existing.length===2){
+  const u=existing[0],v=existing[1],bisector=u.clone().add(v);
+  const halfCos=Math.cos(Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1))/2);
+  if(bisector.lengthSq()>.001&&halfCos>.001){
+   bisector.normalize();
+   const along=THREE.MathUtils.clamp(Math.cos(angle)/halfCos,-1,1);
+   let side=new THREE.Vector3().crossVectors(u,v);
+   if(side.lengthSq()<.001)side=perpendicularTo(bisector);
+   else side.normalize();
+   return bisector.multiplyScalar(along).addScaledVector(side,Math.sqrt(Math.max(0,1-along*along))).normalize();
+  }
+ }
+ const sum=existing.reduce((v,d)=>v.add(d),new THREE.Vector3());
+ if(sum.lengthSq()>.001)return sum.negate().normalize();
+ return perpendicularTo(existing[0]);
+}
 function dropBondCircle(target,sourceId){
  if(!selected||groupSelected||Number(sourceId)!==selected.id||!target||target===selected)return;
  if(!isCommonPair(selected.s,target.s)){notify('These atoms are not supported by the covalent bonding model');return}
  const existing=bonds.find(b=>(b.a===selected&&b.b===target)||(b.a===target&&b.b===selected)),nextOrder=(existing?.order||0)+1;
  if(nextOrder>3){notify('This bond is already triple');return}
  if(bondValence(selected)+1>bondCapacity(selected)||bondValence(target)+1>bondCapacity(target)){notify('One of these atoms has no bonding capacity left');return}
+ if(!existing&&!target.bonded.length&&selected.bonded.length){
+  const direction=chooseBondDirection(selected);
+  const position=new THREE.Vector3(selected.x,selected.y,selected.z||0).addScaledVector(direction,bondDistance(selected,target));
+  target.x=position.x;target.y=position.y;target.z=position.z;target.group.position.copy(position);
+ }
  if(addBond(selected,target,nextOrder)){solveBondConstraints();select(selected);flashTarget(target);notify(['','Single bond added','Double bond formed','Triple bond formed'][nextOrder])}else notify('Could not add that bond');
 }
 function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
