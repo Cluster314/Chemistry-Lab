@@ -275,6 +275,18 @@ function rebuildBondVisual(b){
  }
  b.line=line;atomGroup.add(line);updateBond(b);
 }
+function refreshOzoneCharges(start){
+ const list=connected(start),local=bonds.filter(b=>!b.ionic&&list.includes(b.a)&&list.includes(b.b));
+ const ozone=list.length===3&&list.every(a=>a.s==='O')&&local.length===2&&local.some(b=>b.order===2)&&local.some(b=>b.order===1)&&list.filter(a=>a.bonded.filter(n=>list.includes(n)).length===2).length===1;
+ list.forEach(a=>{a.resonanceCharge=null});
+ if(ozone){
+  const middle=list.find(a=>a.bonded.filter(n=>list.includes(n)).length===2);
+  const single=local.find(b=>b.order===1);
+  const terminal=single.a===middle?single.b:single.a;
+  middle.resonanceCharge=1;terminal.resonanceCharge=-1;
+ }
+ list.forEach(updateChargeBadge);
+}
 function addBond(a,b,order=1,force=false,constrain=true){
  if(a===b)return false;
  // A terminal nitrogen joined by only one N–O single bond is not a supported closed-shell structure.
@@ -285,7 +297,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
   if(order<=existing.order)return false;
   const increase=order-existing.order;
   if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+increase>bondCapacity(a)||bondValence(b)+increase>bondCapacity(b)))return false;
-  existing.order=order;rebuildBondVisual(existing);if(existing.constrain){solveBondConstraints();bonds.forEach(updateBond)}return true;
+  existing.order=order;rebuildBondVisual(existing);if(existing.constrain){solveBondConstraints();bonds.forEach(updateBond)}refreshOzoneCharges(a);return true;
  }
  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||!hasBondCapacity(a,order,b)||!hasBondCapacity(b,order,a)))return false;
  const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(order)));
@@ -293,7 +305,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
   const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:order%1!==0&&i===rodCount-1,opacity:order%1!==0&&i===rodCount-1?.48:1});
   const rod=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1,12),material);line.add(rod);
  }
- atomGroup.add(line);const bond={a,b,line,order,constrain};bonds.push(bond);a.bonded.push(b);b.bonded.push(a);if(constrain)solveBondConstraints();updateBond(bond);return true;
+ atomGroup.add(line);const bond={a,b,line,order,constrain};bonds.push(bond);a.bonded.push(b);b.bonded.push(a);if(constrain)solveBondConstraints();updateBond(bond);refreshOzoneCharges(a);return true;
 }
 function updateBond(b){
  if(!b.line)return;
