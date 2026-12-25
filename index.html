@@ -223,13 +223,13 @@ function applyIonicForces(){
   const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0)),r=delta.length()||.001,dir=delta.multiplyScalar(1/r);
   const min=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
   const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
-  const electrostatic= a.charge&&b.charge&&(ionicMode||isImportedPair)
-   ? (isImportedPair?.45:.075)*a.charge*b.charge/(r*r+.3):0;
+  if(isImportedPair)continue;
+  const electrostatic= a.charge&&b.charge&&ionicMode
+   ? .075*a.charge*b.charge/(r*r+.3):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .004*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
-  const oppositeIonPair=isImportedPair&&!!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
-  const contactForce=!oppositeIonPair&&r<min?(min-r)*.8:0;
-  const magnitude=oppositeIonPair?.5*(r-min):-electrostatic-chargeNeutralRepulsion-contactForce;
+  const contactForce=r<min?(min-r)*.8:0;
+  const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
   const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
   forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
