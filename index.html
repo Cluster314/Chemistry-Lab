@@ -211,8 +211,10 @@ function applyIonicForces(){
   const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
   const electrostatic= a.charge&&b.charge&&(ionicMode||isImportedPair)
    ? .075*a.charge*b.charge/(r*r+.3):0;
+  const chargeNeutralRepulsion=(ionicMode||importedIonicBonds.length)&&((a.charge&&!b.charge)||(b.charge&&!a.charge))
+   ? .055*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
   const contactForce=r<min?(min-r)*.8:0;
-  const magnitude=-electrostatic-contactForce;
+  const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
   const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
   forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
