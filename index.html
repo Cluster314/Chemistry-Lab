@@ -241,7 +241,7 @@ const NOODLE_LENGTH=.48;
 const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Li:{capacity:0},K:{capacity:0},Ca:{capacity:0},Si:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0}};
 function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
 function canExtendPiSystem(a,order=1){
- return order===1&&['B','C','N','O','P','S'].includes(a.s)&&bonds.some(b=>!b.ionic&&(b.a===a||b.b===a)&&b.order>=2);
+ return order===1&&bondValence(a)===bondCapacity(a)&&['B','C','N','O','P','S'].includes(a.s)&&bonds.some(b=>!b.ionic&&(b.a===a||b.b===a)&&b.order>=2);
 }
 function hasBondCapacity(a,order=1){
  return bondValence(a)+order<=bondCapacity(a)||canExtendPiSystem(a,order);
@@ -279,7 +279,7 @@ function addBond(a,b,order=1,force=false,constrain=true){
  if(existing){
   if(order<=existing.order)return false;
   const increase=order-existing.order;
-  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||!hasBondCapacity(a,increase)||!hasBondCapacity(b,increase)))return false;
+  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||bondValence(a)+increase>bondCapacity(a)||bondValence(b)+increase>bondCapacity(b)))return false;
   existing.order=order;rebuildBondVisual(existing);if(existing.constrain){solveBondConstraints();bonds.forEach(updateBond)}return true;
  }
  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||!hasBondCapacity(a,order)||!hasBondCapacity(b,order)))return false;
