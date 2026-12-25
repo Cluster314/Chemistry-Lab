@@ -99,16 +99,27 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const elements=[
  {s:'H',n:'Hydrogen',z:1,v:1,en:2.20,c:'#f3f6ff',r:.34},
+ {s:'He',n:'Helium',z:2,v:0,en:4.00,c:'#d9c7ff',r:.28,stable:true},
+ {s:'Li',n:'Lithium',z:3,v:1,en:.98,c:'#b58de8',r:.76,metal:true},
+ {s:'Be',n:'Beryllium',z:4,v:2,en:1.57,c:'#73c9a5',r:.58,metal:true},
+ {s:'B',n:'Boron',z:5,v:3,en:2.04,c:'#e5a45b',r:.55},
  {s:'C',n:'Carbon',z:6,v:4,en:2.55,c:'#525d6b',r:.62},
  {s:'N',n:'Nitrogen',z:7,v:3,en:3.04,c:'#397be8',r:.58},
  {s:'O',n:'Oxygen',z:8,v:2,en:3.44,c:'#f04444',r:.57},
  {s:'F',n:'Fluorine',z:9,v:1,en:3.98,c:'#83d96a',r:.53},
+ {s:'Ne',n:'Neon',z:10,v:0,en:4.00,c:'#f0a7d5',r:.48,stable:true},
  {s:'Na',n:'Sodium',z:11,v:1,en:.93,c:'#b8a1f0',r:.82,metal:true},
  {s:'Mg',n:'Magnesium',z:12,v:2,en:1.31,c:'#62cbb5',r:.78,metal:true},
+ {s:'Al',n:'Aluminum',z:13,v:3,en:1.61,c:'#a7b5c8',r:.72,metal:true},
  {s:'Si',n:'Silicon',z:14,v:4,en:1.90,c:'#e0a66b',r:.72},
  {s:'P',n:'Phosphorus',z:15,v:3,en:2.19,c:'#ef9c3c',r:.72},
  {s:'S',n:'Sulfur',z:16,v:2,en:2.58,c:'#e7d34e',r:.70},
- {s:'Cl',n:'Chlorine',z:17,v:1,en:3.16,c:'#42c66a',r:.68}
+ {s:'Cl',n:'Chlorine',z:17,v:1,en:3.16,c:'#42c66a',r:.68},
+ {s:'Ar',n:'Argon',z:18,v:0,en:4.00,c:'#8bc9ed',r:.71,stable:true},
+ {s:'K',n:'Potassium',z:19,v:1,en:.82,c:'#d18bd2',r:.98,metal:true},
+ {s:'Ca',n:'Calcium',z:20,v:2,en:1.00,c:'#d8c47a',r:.90,metal:true},
+ {s:'Br',n:'Bromine',z:35,v:1,en:2.96,c:'#a65b3d',r:.78},
+ {s:'Kr',n:'Krypton',z:36,v:0,en:3.00,c:'#8bb8d8',r:.78,stable:true}
 ];
 const periodic=document.getElementById('periodic');
 elements.forEach(e=>{const b=document.createElement('button');b.className='element';b.draggable=true;b.innerHTML=`<i>${e.z}</i><b>${e.s}</b><span>${e.n}</span>`;b.addEventListener('dragstart',ev=>ev.dataTransfer.setData('element',e.s));b.addEventListener('click',()=>addAtom(e.s));periodic.appendChild(b)});
@@ -227,9 +238,9 @@ function applyIonicForces(){
 function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
-const CHEMISTRY={H:{capacity:1},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Si:{capacity:4}};
+const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Li:{capacity:0},K:{capacity:0},Ca:{capacity:0},Si:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0}};
 function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
-function isCovalentElement(s){return !['Na','Mg'].includes(s)}
+function isCovalentElement(s){return !['Li','Na','K','Be','Mg','Ca'].includes(s)}
 function idealAngle(center){
  // Estimate the local VSEPR geometry from the number of bonded directions,
  // not the order of an individual bond. A double bond is still one direction.
