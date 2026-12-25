@@ -707,11 +707,15 @@ async function importFromPubChem(){
    return atom;
   });
   let covalentCount=0,ionicCount=0;
-  parsed.bonds.forEach(b=>{
-   const atomA=parsed.atoms[b.a],atomB=parsed.atoms[b.b];
-   if(isIonicSDFConnection(atomA,atomB)){ionicCount++;return}
-   const created=addBond(made[b.a],made[b.b],b.order,true,false);
-   if(created){const bond=bonds[bonds.length-1];bond.sourceType=b.sourceType;bond.stereo=b.stereo;bond.source='PubChem SDF';covalentCount++}
+  const importedBonds=[];
+  parsed.bonds.forEach(sourceBond=>{
+   const created=addBond(made[sourceBond.a],made[sourceBond.b],sourceBond.order,true,false);
+   if(created){const bond=bonds[bonds.length-1];bond.sourceType=sourceBond.sourceType;bond.stereo=sourceBond.stereo;bond.source='PubChem SDF';importedBonds.push({bond,sourceBond})}
+  });
+  importedBonds.forEach(({bond,sourceBond})=>{
+   const atomA=parsed.atoms[sourceBond.a],atomB=parsed.atoms[sourceBond.b];
+   if(isIonicSDFConnection(atomA,atomB)){if(removeImportedIonicNoodle(bond))ionicCount++}
+   else covalentCount++;
   });
   select(made[0]);updateUI();
   const chargeCount=parsed.atoms.filter(a=>a.charge!==0).length;
