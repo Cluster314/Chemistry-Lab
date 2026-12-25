@@ -253,27 +253,36 @@ function applyIonicForces(){
 }
 function settleImportedIonsImmediately(){
  const ionicBonds=bonds.filter(b=>b.ionic);
- for(const bond of ionicBonds){
-  const a=bond.a,b=bond.b;
-  const groupA=connected(a),groupB=connected(b);
-  if(groupA.some(atom=>groupB.includes(atom)))continue;
-  const dx=b.x-a.x,dy=b.y-a.y,dz=(b.z||0)-(a.z||0);
-  const distance=Math.hypot(dx,dy,dz)||.001;
-  const target=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
-  const correction=target-distance;
-  const ux=dx/distance,uy=dy/distance,uz=dz/distance;
-  const shiftA=-correction*.5,shiftB=correction*.5;
-  groupA.forEach(atom=>{
-   atom.x+=ux*shiftA;atom.y+=uy*shiftA;atom.z=(atom.z||0)+uz*shiftA;
-   atom.group.position.set(atom.x,atom.y,atom.z);
-   atom.vx=atom.vy=atom.vz=0;
-  });
-  groupB.forEach(atom=>{
-   atom.x+=ux*shiftB;atom.y+=uy*shiftB;atom.z=(atom.z||0)+uz*shiftB;
-   atom.group.position.set(atom.x,atom.y,atom.z);
-   atom.vx=atom.vy=atom.vz=0;
-  });
+ for(let pass=0;pass<12;pass++){
+  for(const bond of ionicBonds){
+   const a=bond.a,b=bond.b;
+   const groupA=connected(a),groupB=connected(b);
+   if(groupA.some(atom=>groupB.includes(atom)))continue;
+   const dx=b.x-a.x,dy=b.y-a.y,dz=(b.z||0)-(a.z||0);
+   const distance=Math.hypot(dx,dy,dz)||.001;
+   const target=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
+   const correction=target-distance;
+   if(Math.abs(correction)<.0001)continue;
+   const ux=dx/distance,uy=dy/distance,uz=dz/distance;
+   const totalMass=groupA.length+groupB.length;
+   const shiftA=-correction*groupB.length/totalMass;
+   const shiftB=correction*groupA.length/totalMass;
+   groupA.forEach(atom=>{
+    atom.x+=ux*shiftA;atom.y+=uy*shiftA;atom.z=(atom.z||0)+uz*shiftA;
+    atom.group.position.set(atom.x,atom.y,atom.z);
+   });
+   groupB.forEach(atom=>{
+    atom.x+=ux*shiftB;atom.y+=uy*shiftB;atom.z=(atom.z||0)+uz*shiftB;
+    atom.group.position.set(atom.x,atom.y,atom.z);
+   });
+  }
  }
+ const movedGroups=new Set();
+ ionicBonds.forEach(bond=>{
+  connected(bond.a).forEach(atom=>movedGroups.add(atom));
+  connected(bond.b).forEach(atom=>movedGroups.add(atom));
+ });
+ movedGroups.forEach(atom=>{atom.vx=0;atom.vy=0;atom.vz=0});
 }
 function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
