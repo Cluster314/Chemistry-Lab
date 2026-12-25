@@ -597,8 +597,10 @@ function chemistryAssessment(list){
  for(const atom of list){
   const order=bondValence(atom),ve=({H:1,C:4,N:5,O:6,F:7,P:5,S:6,Cl:7,Na:1,Mg:2})[atom.s]??def(atom.s).v;
   const lonePairs=Math.max(0,Math.floor((ve-order)/2));
-  const charge=ve-(2*lonePairs+order);
-  const shownCharge=atom.charge??0;notes.push(`${atom.s}${atom.id}: covalent bond-order sum ${order}; estimated lone pairs ${lonePairs}; ${shownCharge?'imported formal charge '+(shownCharge>0?'+':'')+shownCharge:'simple formal-charge estimate '+(charge>=0?'+':'')+charge}`);
+  const charge=ve-(2*lonePairs+order),electronCount=2*lonePairs+2*order;
+  const shownCharge=atom.charge??0;
+  notes.push(`${atom.s}${atom.id}: covalent bond-order sum ${order}; estimated lone pairs ${lonePairs}; ${shownCharge?'imported formal charge '+(shownCharge>0?'+':'')+shownCharge:'simple formal-charge estimate '+(charge>=0?'+':'')+charge}; ${electronCount} electrons around atom`);
+  if(atom.s!=='H'&&electronCount>8)notes.push(`Invalid octet: ${atom.s}${atom.id} has ${electronCount} electrons around it. ${atom.s==='O'?'Oxygen cannot expand its octet.':'This element is outside the supported expanded-octet rules.'}`);
  }
  if(oxygens.length===2&&localBonds.some(b=>b.a.s==='O'&&b.b.s==='O'&&b.order===2))notes.push('O₂: represented as O=O. Real oxygen has an important triplet electronic state, which this geometry-and-valence model cannot calculate.');
  if(oxygens.length===3&&localBonds.filter(b=>b.a.s==='O'&&b.b.s==='O').length===2){
