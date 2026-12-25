@@ -203,6 +203,7 @@ function applyIonicForces(){
   members.forEach(a=>componentOf.set(a,root));components.set(root,members);
  }
  const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()]));
+ const ionicRoots=new Set(importedIonicBonds.flatMap(bond=>[componentOf.get(bond.a),componentOf.get(bond.b)]));
  const neutralRepulsionPairs=new Set();
  const addNeutralNeighbors=(ion,opposite)=>{
   if(!ion?.charge||!opposite?.charge||Math.sign(ion.charge)===Math.sign(opposite.charge))return;
@@ -228,7 +229,7 @@ function applyIonicForces(){
    ? .004*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
   const oppositeIonPair=isImportedPair&&!!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge));
   const contactForce=!oppositeIonPair&&r<min?(min-r)*.8:0;
-  const magnitude=oppositeIonPair?.12*(r-min):-electrostatic-chargeNeutralRepulsion-contactForce;
+  const magnitude=oppositeIonPair?.2*(r-min):-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
   const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
   forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
@@ -241,7 +242,8 @@ function applyIonicForces(){
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
   root.vx*=.82;root.vy*=.82;root.vz*=.82;
   const v=Math.hypot(root.vx,root.vy,root.vz);
-  if(v>.075){root.vx*=.075/v;root.vy*=.075/v;root.vz*=.075/v}
+  const maxSpeed=ionicRoots.has(root)?.18:.075;
+  if(v>maxSpeed){root.vx*=maxSpeed/v;root.vy*=maxSpeed/v;root.vz*=maxSpeed/v}
   const dx=root.vx,dy=root.vy,dz=root.vz;
   members.forEach(a=>{
    a.x+=dx;a.y+=dy;a.z=(a.z||0)+dz;a.group.position.set(a.x,a.y,a.z);
