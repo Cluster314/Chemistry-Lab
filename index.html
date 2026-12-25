@@ -183,7 +183,8 @@ function transferElectron(donor,acceptor){
  return true;
 }
 function applyIonicForces(){
- if(!ionicMode)return;
+ const importedIonicBonds=bonds.filter(b=>b.ionic);
+ if(!ionicMode&&!importedIonicBonds.length)return;
  const components=new Map(),componentOf=new Map();
  for(const atom of atoms){
   if(componentOf.has(atom))continue;
@@ -194,6 +195,8 @@ function applyIonicForces(){
  for(let i=0;i<charged.length;i++)for(let j=i+1;j<charged.length;j++){
   const a=charged[i],b=charged[j],ra=componentOf.get(a),rb=componentOf.get(b);
   if(ra===rb)continue;
+  const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
+  if(!ionicMode&&!isImportedPair)continue;
   const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0)),r=delta.length()||.001,dir=delta.multiplyScalar(1/r);
   const min=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
   // Coulomb-like attraction/repulsion, with a firm short-range exclusion.
