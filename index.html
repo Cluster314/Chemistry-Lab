@@ -202,20 +202,18 @@ function applyIonicForces(){
   const members=connected(atom),root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
   members.forEach(a=>componentOf.set(a,root));components.set(root,members);
  }
- const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()])),charged=atoms.filter(a=>a.charge);
- for(let i=0;i<charged.length;i++)for(let j=i+1;j<charged.length;j++){
-  const a=charged[i],b=charged[j],ra=componentOf.get(a),rb=componentOf.get(b);
+ const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()]));
+ for(let i=0;i<atoms.length;i++)for(let j=i+1;j<atoms.length;j++){
+  const a=atoms[i],b=atoms[j],ra=componentOf.get(a),rb=componentOf.get(b);
   if(ra===rb)continue;
-  const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
-  if(!ionicMode&&!isImportedPair)continue;
   const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0)),r=delta.length()||.001,dir=delta.multiplyScalar(1/r);
   const min=atomRadius(a)+atomRadius(b)+NOODLE_LENGTH;
-  // Coulomb-like attraction/repulsion, with a firm short-range exclusion.
-  const chargeForce=.075*a.charge*b.charge/(r*r+.3);
-  // The contact term must point away from the other atom, opposite the
-  // attractive direction. This creates a stable minimum separation.
+  const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
+  const electrostatic= a.charge&&b.charge&&(ionicMode||isImportedPair)
+   ? .075*a.charge*b.charge/(r*r+.3):0;
   const contactForce=r<min?(min-r)*.8:0;
-  const magnitude=-chargeForce-contactForce;
+  const magnitude=-electrostatic-contactForce;
+  if(!magnitude)continue;
   const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
   forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
   forces.get(rb).x-=fx;forces.get(rb).y-=fy;forces.get(rb).z-=fz;
