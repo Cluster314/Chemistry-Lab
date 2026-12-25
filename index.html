@@ -244,7 +244,23 @@ function applyIonicForces(){
   const v=Math.hypot(root.vx,root.vy,root.vz);
   const maxSpeed=ionicRoots.has(root)?.38:.075;
   if(v>maxSpeed){root.vx*=maxSpeed/v;root.vy*=maxSpeed/v;root.vz*=maxSpeed/v}
-  const dx=root.vx,dy=root.vy,dz=root.vz;
+ }
+ const structureDrift=new Map();
+ for(const [root,members] of components){
+  const structureId=members[0].structureId;
+  if(!structureId||!ionicRoots.has(root))continue;
+  const drift=structureDrift.get(structureId)||{x:0,y:0,z:0,mass:0};
+  const mass=members.length;
+  drift.x+=root.vx*mass;drift.y+=root.vy*mass;drift.z+=root.vz*mass;drift.mass+=mass;
+  structureDrift.set(structureId,drift);
+ }
+ for(const [root,members] of components){
+  const drift=structureDrift.get(members[0].structureId);
+  let dx=root.vx,dy=root.vy,dz=root.vz;
+  if(drift&&ionicRoots.has(root)){
+   dx-=drift.x/drift.mass;dy-=drift.y/drift.mass;dz-=drift.z/drift.mass;
+   root.vx=dx;root.vy=dy;root.vz=dz;
+  }
   members.forEach(a=>{
    a.x+=dx;a.y+=dy;a.z=(a.z||0)+dz;a.group.position.set(a.x,a.y,a.z);
    if(a!==root){a.vx=dx;a.vy=dy;a.vz=dz}
