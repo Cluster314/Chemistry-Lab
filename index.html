@@ -596,7 +596,39 @@ document.getElementById('selectAtom').onclick=()=>{if(selected)select(selected)}
 function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Right-drag: rotate · Select an ion and transfer an electron to another atom':'Left-drag: move · Hold atom: disconnect bonds · Right-drag: rotate · Wheel: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — no covalent noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
 document.getElementById('transferElectron').onclick=()=>{if(transferFrom){transferFrom=null;updateUI();notify('Electron transfer cancelled');return}if(ionicMode&&selected&&!groupSelected){transferFrom=selected;updateUI();notify('Choose a receiving atom in the table or 3D scene')}};
 document.getElementById('reset').onclick=()=>{atoms=[];bonds=[];transferFrom=null;while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
-document.getElementById('delete').onclick=()=>{if(!selected)return;const list=connected(selected);const ids=new Set(list);bonds=bonds.filter(b=>{if(ids.has(b.a)||ids.has(b.b)){atomGroup.remove(b.line);return false}return true});atoms=atoms.filter(a=>{if(ids.has(a)){atomGroup.remove(a.group);return false}return true});select(null);updateUI()};
+function deleteAtoms(list){
+ if(!list.length)return;
+ const ids=new Set(list);
+ bonds=bonds.filter(b=>{
+  if(ids.has(b.a)||ids.has(b.b)){
+   atomGroup.remove(b.line);
+   b.a.bonded=b.a.bonded.filter(a=>a!==b.b);
+   b.b.bonded=b.b.bonded.filter(a=>a!==b.a);
+   return false;
+  }
+  return true;
+ });
+ atoms=atoms.filter(a=>{
+  if(!ids.has(a))return true;
+  if(a.targetFlash){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}
+  atomGroup.remove(a.group);
+  return false;
+ });
+ if(transferFrom&&ids.has(transferFrom))transferFrom=null;
+ select(null);updateUI();
+}
+function deleteSelectedAtom(){if(selected)deleteAtoms([selected])}
+function deleteSelectedStructure(){if(selected)deleteAtoms(connected(selected))}
+document.getElementById('delete').onclick=deleteSelectedStructure;
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Delete'||e.ctrlKey||e.altKey||e.metaKey)return;
+ const active=document.activeElement;
+ if(active&&(active.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(active.tagName)))return;
+ if(!selected)return;
+ e.preventDefault();
+ if(e.shiftKey)deleteSelectedStructure();
+ else deleteSelectedAtom();
+});
 document.getElementById('separate').onclick=()=>{if(!selected)return;const list=connected(selected);bonds=bonds.filter(b=>{if(list.includes(b.a)&&list.includes(b.b)){atomGroup.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a);return false}return true});updateUI()};
 function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z));const firstBond=bonds.length;edges.forEach(([i,j,o=1])=>addBond(made[i],made[j],o,true,false));bonds.slice(firstBond).forEach(b=>b.constrain=true);solveBondConstraints();select(made[0]);updateUI()}
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
