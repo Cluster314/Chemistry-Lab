@@ -806,7 +806,15 @@ function makeMoleculeSDF(list){
  const lines=['Chemistry Lab structure','  ChemistryLab 3D','',''+String(members.length).padStart(3)+String(local.length).padStart(3)+'  0  0  0  0            999 V2000'];
  members.forEach(a=>{
   const coordinate=value=>(Number.isFinite(value)?value:0).toFixed(4).padStart(10);
-  lines.push(coordinate(a.x)+coordinate(a.y)+coordinate(a.z)+' '+a.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0');
+  const linked=local.filter(b=>!b.ionic&&b.order===1&&(b.a===a||b.b===a)).map(b=>b.a===a?b.b:b.a).sort((x,y)=>index.get(x)-index.get(y));
+  let parity=0;
+  if(linked.length===4){
+   const origin=new THREE.Vector3(a.x,a.y,a.z||0);
+   const vectors=linked.map(n=>new THREE.Vector3(n.x,n.y,n.z||0).sub(origin));
+   const volume=vectors[0].clone().sub(vectors[3]).dot(vectors[1].clone().sub(vectors[3]).cross(vectors[2].clone().sub(vectors[3])));
+   if(Math.abs(volume)>1e-4)parity=volume>0?1:2;
+  }
+  lines.push(coordinate(a.x)+coordinate(a.y)+coordinate(a.z)+' '+a.s.padEnd(3)+' 0  0'+String(parity).padStart(3)+'  0  0  0  0  0  0  0  0');
  });
  local.forEach(b=>{
   const order=b.order===1.5?4:Math.round(b.order);
