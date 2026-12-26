@@ -348,8 +348,15 @@ function settleImportedIonsImmediately(){
 function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
-const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},I:{capacity:1},Se:{capacity:2},Na:{capacity:1},Mg:{capacity:2},Li:{capacity:1},K:{capacity:1},Ca:{capacity:2},Si:{capacity:4},Fe:{capacity:3},Cu:{capacity:2},Zn:{capacity:2},Ag:{capacity:1},Sn:{capacity:4},Au:{capacity:3},Hg:{capacity:2},Pb:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0},Xe:{capacity:0}};
-function bondCapacity(a){if(a.s==='N'&&a.bonded.length>=3&&a.bonded.filter(x=>x.s==='O').length>=2)return 4;return CHEMISTRY[a.s]?.capacity??def(a.s).v}
+const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},Si:{capacity:4},P:{capacity:3},S:{capacity:2},Cl:{capacity:1},Br:{capacity:1},I:{capacity:1},Se:{capacity:2}};
+function bondCapacity(a){
+ const neighbors=a.bonded||[],hasExpandedPartner=neighbors.some(x=>['O','F','Cl'].includes(x.s));
+ if(a.s==='N'&&neighbors.length>=3&&neighbors.filter(x=>x.s==='O').length>=2)return 4;
+ if(a.s==='P'&&hasExpandedPartner)return 5;
+ if((a.s==='S'||a.s==='Se')&&hasExpandedPartner)return 6;
+ if(['Cl','Br','I'].includes(a.s)&&neighbors.some(x=>['O','F'].includes(x.s)))return 7;
+ return CHEMISTRY[a.s]?.capacity??0;
+}
 function canExtendPiSystem(a,order=1,other=null){
  if(order!==1||a.s!=='O'||other?.s!=='O'||bondValence(a)!==bondCapacity(a))return false;
  const component=connected(a),oxygenCount=component.filter(x=>x.s==='O').length;
@@ -358,7 +365,7 @@ function canExtendPiSystem(a,order=1,other=null){
 function hasBondCapacity(a,order=1,other=null){
  return bondValence(a)+order<=bondCapacity(a)||canExtendPiSystem(a,order,other);
 }
-function isCovalentElement(s){return !['Be'].includes(s)}
+function isCovalentElement(s){return ['H','B','C','N','O','F','Al','Si','P','S','Cl','Br','I','Se'].includes(s)}
 function idealAngle(center){
  // Estimate the local VSEPR geometry from the number of bonded directions,
  // not the order of an individual bond. A double bond is still one direction.
