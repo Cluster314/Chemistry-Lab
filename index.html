@@ -615,10 +615,18 @@ function dropBondCircle(target,sourceId){
  const existing=bonds.find(b=>(b.a===selected&&b.b===target)||(b.a===target&&b.b===selected)),nextOrder=(existing?.order||0)+1;
  if(nextOrder>3){notify('This bond is already triple');return}
  if(!hasBondCapacity(selected,1,target)||!hasBondCapacity(target,1,selected)){notify('One of these atoms has no bonding capacity left');return}
- if(!existing&&!target.bonded.length&&selected.bonded.length){
+ if(!existing){
+  // Bring the entire target molecule to the correct bond distance.
+  // Translating its connected component preserves all of its imported bond lengths
+  // instead of stretching the new bond by pulling only the two selected atoms.
+  const targetGroup=connected(target);
   const direction=chooseBondDirection(selected);
   const position=new THREE.Vector3(selected.x,selected.y,selected.z||0).addScaledVector(direction,bondDistance(selected,target));
-  target.x=position.x;target.y=position.y;target.z=position.z;target.group.position.copy(position);
+  const shift=position.clone().sub(new THREE.Vector3(target.x,target.y,target.z||0));
+  targetGroup.forEach(atom=>{
+   atom.x+=shift.x;atom.y+=shift.y;atom.z=(atom.z||0)+shift.z;
+   atom.group.position.set(atom.x,atom.y,atom.z);
+  });
  }
  if(addBond(selected,target,nextOrder)){solveBondConstraints();select(selected);flashTarget(target);notify(['','Single bond added','Double bond formed','Triple bond formed'][nextOrder])}else notify('Could not add that bond');
 }
