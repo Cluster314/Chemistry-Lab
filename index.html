@@ -829,9 +829,17 @@ function compositionalMoleculeName(list){
 }
 async function lookupMoleculeName(list,key){
  if(moleculeNameCache.has(key))return moleculeNameCache.get(key);
- const sdf=makeMoleculeSDF(list);
- const body=new URLSearchParams({sdf});
- const response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON?identity_type=same_connectivity',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+ const members=[...list];
+ const isolatedAtom=members.length===1&&!bonds.some(b=>b.a===members[0]||b.b===members[0]);
+ let response;
+ if(isolatedAtom){
+  const smiles=encodeURIComponent('['+members[0].s+']');
+  response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/smiles/'+smiles+'/cids/JSON?identity_type=same_connectivity');
+ }else{
+  const sdf=makeMoleculeSDF(list);
+  const body=new URLSearchParams({sdf});
+  response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON?identity_type=same_connectivity',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+ }
  if(!response.ok){
   if(response.status===404){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
   throw new Error('PubChem lookup failed ('+response.status+')');
