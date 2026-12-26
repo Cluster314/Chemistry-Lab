@@ -867,6 +867,23 @@ async function lookupMoleculeName(list,key){
   moleculeNameCache.set(key,name);
   return name;
  }
+ const localBonds=bonds.filter(b=>members.includes(b.a)&&members.includes(b.b)&&!b.ionic&&b.order===1);
+ const hasUnspecifiedStereo=members.some(center=>{
+  if(center.s!=='C')return false;
+  const linked=localBonds.filter(b=>b.a===center||b.b===center).map(b=>b.a===center?b.b:b.a).sort((a,b)=>a.id-b.id);
+  const symbols=linked.map(a=>a.s);
+  if(linked.length===3&&!symbols.includes('H'))return new Set(symbols).size>1;
+  if(linked.length!==4||new Set(symbols).size<2)return false;
+  const origin=new THREE.Vector3(center.x,center.y,center.z||0);
+  const vectors=linked.map(a=>new THREE.Vector3(a.x,a.y,a.z||0).sub(origin));
+  const volume=vectors[0].clone().sub(vectors[3]).dot(vectors[1].clone().sub(vectors[3]).cross(vectors[2].clone().sub(vectors[3])));
+  return Math.abs(volume)<1e-4;
+ });
+ if(hasUnspecifiedStereo){
+  const message='Stereochemistry unspecified — exact isomer cannot be identified';
+  moleculeNameCache.set(key,message);
+  return message;
+ }
  let response;
  {
   const sdf=makeMoleculeSDF(list);
