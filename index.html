@@ -509,6 +509,26 @@ function solveBondConstraints(){
     }
   }
  }
+ // Sulfur hexafluoride has six equivalent S-F bonds in an octahedral AX6 layout.
+ // The generic pairwise angle solver cannot represent both 90-degree and 180-degree
+ // angles at once, so place its six terminal fluorines on the three Cartesian axes.
+ for(const center of atoms){
+  if(center.s!=='S')continue;
+  const links=bonds.filter(b=>b.constrain&&!b.ionic&&(b.a===center||b.b===center));
+  if(links.length!==6)continue;
+  const neighbors=links.map(b=>b.a===center?b.b:b.a);
+  if(!neighbors.every(a=>a.s==='F'&&bonds.filter(b=>!b.ionic&&(b.a===a||b.b===a)).length===1))continue;
+  const first=new THREE.Vector3(neighbors[0].x-center.x,neighbors[0].y-center.y,(neighbors[0].z||0)-(center.z||0)).normalize();
+  let up=new THREE.Vector3(0,0,1);
+  if(Math.abs(first.dot(up))>.92)up.set(0,1,0);
+  const second=new THREE.Vector3().crossVectors(first,up).normalize();
+  const third=new THREE.Vector3().crossVectors(first,second).normalize();
+  const directions=[first,first.clone().negate(),second,second.clone().negate(),third,third.clone().negate()];
+  neighbors.forEach((atom,i)=>{
+   const pos=new THREE.Vector3(center.x,center.y,center.z||0).addScaledVector(directions[i],bondDistance(center,atom));
+   atom.x=pos.x;atom.y=pos.y;atom.z=pos.z;atom.group.position.copy(pos);
+  });
+ }
  // Angle corrections can slightly change bond lengths when an atom belongs
  // to more than one center. Re-project every bond to its fixed length last.
  for(let pass=0;pass<6;pass++){
