@@ -848,8 +848,8 @@ async function lookupMoleculeName(list,key){
  const expectedCounts={};
  list.forEach(atom=>expectedCounts[atom.s]=(expectedCounts[atom.s]||0)+1);
  const returnedCounts={};
- (record?.MolecularFormula||'').match(/[A-Z][a-z]?\\d*/g)?.forEach(part=>{
-  const match=part.match(/^([A-Z][a-z]?)(\\d*)$/);
+ (record?.MolecularFormula||'').match(/[A-Z][a-z]?\d*/g)?.forEach(part=>{
+  const match=part.match(/^([A-Z][a-z]?)(\d*)$/);
   if(match)returnedCounts[match[1]]=Number(match[2]||1);
  });
  const sameFormula=Object.keys(expectedCounts).length===Object.keys(returnedCounts).length&&
