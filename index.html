@@ -775,9 +775,28 @@ function chemistryAssessment(list){
  return notes;
 }
 let moleculeNameCache=new Map(),moleculeNameTimer=null,moleculeNameRequest=0,lastMoleculeNameKey='';
+function moleculeStereoKey(members,local){
+ const memberSet=new Set(members),neighbors=new Map(members.map(a=>[a,[]]));
+ local.forEach(b=>{
+  if(b.ionic||b.order!==1)return;
+  neighbors.get(b.a)?.push(b.b);
+  neighbors.get(b.b)?.push(b.a);
+ });
+ const signatures=[];
+ for(const center of members){
+  const linked=(neighbors.get(center)||[]).filter(a=>memberSet.has(a)).sort((a,b)=>a.id-b.id);
+  if(linked.length!==4)continue;
+  const origin=new THREE.Vector3(center.x,center.y,center.z||0);
+  const v=linked.map(a=>new THREE.Vector3(a.x,a.y,a.z||0).sub(origin));
+  const volume=new THREE.Vector3().subVectors(v[0],v[3]).dot(new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(v[1],v[3]),new THREE.Vector3().subVectors(v[2],v[3])));
+  signatures.push(center.id+':'+(Math.abs(volume)<1e-4?'?':volume>0?'+':'-'));
+ }
+ return signatures.sort().join(',');
+}
 function moleculeStructureKey(list){
  const members=[...list].sort((a,b)=>a.id-b.id),local=bonds.filter(b=>members.includes(b.a)&&members.includes(b.b));
- return members.map(a=>a.id+':'+a.s+':'+(a.charge||0)).join('|')+';'+local.map(b=>{const x=Math.min(b.a.id,b.b.id),y=Math.max(b.a.id,b.b.id);return x+'-'+y+'-'+b.order+'-'+(b.ionic?1:0)}).sort().join('|');
+ const graph=members.map(a=>a.id+':'+a.s+':'+(a.charge||0)).join('|')+';'+local.map(b=>{const x=Math.min(b.a.id,b.b.id),y=Math.max(b.a.id,b.b.id);return x+'-'+y+'-'+b.order+'-'+(b.ionic?1:0)}).sort().join('|');
+ return graph+';stereo:'+moleculeStereoKey(members,local);
 }
 function makeMoleculeSDF(list){
  const members=[...list].sort((a,b)=>a.id-b.id),index=new Map(members.map((a,i)=>[a,i]));
@@ -845,7 +864,7 @@ async function lookupMoleculeName(list,key){
  {
   const sdf=makeMoleculeSDF(list);
   const body=new URLSearchParams({sdf});
-  response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON?identity_type=same_connectivity',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+  response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON?identity_type=same_stereo',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
  }
  if(!response.ok){
   if(response.status===404){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
