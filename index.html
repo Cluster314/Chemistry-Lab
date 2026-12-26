@@ -28,6 +28,7 @@ main{height:calc(100vh - 62px);display:grid;grid-template-columns:245px minmax(0
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
 button{border:1px solid var(--line);background:#1a2638;color:var(--text);border-radius:8px;padding:8px 11px;font:600 12px inherit;cursor:pointer}
 button:hover{border-color:var(--accent)}
+.import-input{width:190px;max-width:100%;border:1px solid var(--line);background:#111d2d;color:var(--text);border-radius:8px;padding:8px 10px;font:inherit;font-size:12px;outline:none}.import-input:focus{border-color:var(--accent)}.import-input::placeholder{color:var(--muted)}
 button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 #scene{flex:1;min-height:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative;background:radial-gradient(ellipse at 50% 45%,#1b2a3c 0%,#0d1522 68%,#090f19 100%)}
 #view{width:100%;height:100%;display:block;touch-action:none}
@@ -73,6 +74,8 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
   <button id="reset">Clear workspace</button>
   <button id="water">Add water</button>
   <button id="methane">Add methane</button>
+  <input id="importName" class="import-input" type="text" maxlength="120" placeholder="Search a compound…" aria-label="Compound name to import">
+  <button id="importButton">Import 3D</button>
   <span class="muted" id="count">0 atoms · 0 bonds</span>
  </div>
  <div id="scene">
@@ -881,6 +884,77 @@ function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
 document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonance(connected(selected))};
+
+ function parsePubChemSDF(sdf){
+  const lines=sdf.replace(/\r/g,'').split('\n');
+  const counts=lines.findIndex(line=>line.includes('V2000')||line.includes('V3000'));
+  if(counts<0)throw new Error('PubChem returned an unsupported structure format.');
+  const atoms=[],edges=[],charges=new Map();
+  if(lines[counts].includes('V2000')){
+   const atomCount=Number(lines[counts].slice(0,3)),bondCount=Number(lines[counts].slice(3,6));
+   if(!Number.isInteger(atomCount)||atomCount<1||atomCount>300||!Number.isInteger(bondCount)||bondCount<0||bondCount>900)throw new Error('This structure is too large to import.');
+   for(let i=0;i<atomCount;i++){
+    const line=lines[counts+1+i],symbol=line.slice(31,34).trim();
+    const x=Number(line.slice(0,10)),y=Number(line.slice(10,20)),z=Number(line.slice(20,30));
+    if(!symbol||![x,y,z].every(Number.isFinite))throw new Error('The 3D atom coordinates could not be read.');
+    atoms.push({symbol,x,y,z});
+    const code=Number(line.slice(36,39)),charge=({1:3,2:2,3:1,5:-1,6:-2,7:-3})[code];
+    if(charge)charges.set(i,charge);
+   }
+   for(let i=0;i<bondCount;i++){
+    const line=lines[counts+1+atomCount+i],a=Number(line.slice(0,3))-1,b=Number(line.slice(3,6))-1,raw=Number(line.slice(6,9));
+    if(a<0||b<0||a>=atomCount||b>=atomCount||a===b)continue;
+    edges.push({a,b,order:raw===4?1.5:Math.max(1,Math.min(3,raw))});
+   }
+   for(const line of lines){const match=line.match(/^M  CHG\s+\d+\s+(.+)$/);if(match){const values=match[1].trim().split(/\s+/).map(Number);for(let i=0;i<values.length;i+=2)charges.set(values[i]-1,values[i+1])}}
+  }else{
+   const atomStart=lines.findIndex((line,i)=>i>counts&&line.includes('M  V30 BEGIN ATOM'));
+   const bondStart=lines.findIndex((line,i)=>i>counts&&line.includes('M  V30 BEGIN BOND'));
+   if(atomStart<0||bondStart<0)throw new Error('The 3D structure is missing atom or bond data.');
+   for(let i=atomStart+1;i<lines.length&&!lines[i].includes('M  V30 END ATOM');i++){
+    const p=lines[i].trim().split(/\s+/);if(p[2]!=='V30')continue;
+    const symbol=p[4],x=Number(p[5]),y=Number(p[6]),z=Number(p[7]);if(!symbol||![x,y,z].every(Number.isFinite))continue;
+    const index=Number(p[3])-1;atoms[index]={symbol,x,y,z};const charge=p.find(v=>v.startsWith('CHG='));if(charge)charges.set(index,Number(charge.slice(4)));
+   }
+   for(let i=bondStart+1;i<lines.length&&!lines[i].includes('M  V30 END BOND');i++){
+    const p=lines[i].trim().split(/\s+/);if(p[2]!=='V30')continue;
+    const order=Number(p[4]),a=Number(p[5])-1,b=Number(p[6])-1;
+    if(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a!==b)edges.push({a,b,order:order===4?1.5:Math.max(1,Math.min(3,order))});
+   }
+   if(!atoms.length||atoms.some(a=>!a))throw new Error('Some atom records could not be read.');
+   if(atoms.length>300||edges.length>900)throw new Error('This structure is too large to import.');
+  }
+  if(!atoms.length)throw new Error('PubChem returned no atoms.');
+  const unsupported=[...new Set(atoms.map(a=>a.symbol))].filter(symbol=>!def(symbol));
+  if(unsupported.length)throw new Error('Unsupported elements in this structure: '+unsupported.join(', ')+'.');
+  if(edges.some(e=>e.a>=atoms.length||e.b>=atoms.length))throw new Error('The structure contains an invalid bond record.');
+  const center=atoms.reduce((p,a)=>({x:p.x+a.x/atoms.length,y:p.y+a.y/atoms.length,z:p.z+a.z/atoms.length}),{x:0,y:0,z:0});
+  return {atoms:atoms.map(a=>({...a,x:a.x-center.x,y:a.y-center.y,z:a.z-center.z})),edges,charges};
+ }
+ async function importPubChem(){
+  const input=document.getElementById('importName'),button=document.getElementById('importButton'),query=input.value.trim();
+  if(!query){notify('Enter a compound name first');input.focus();return}
+  button.disabled=true;button.textContent='Searching…';
+  try{
+   const response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/cids/JSON');
+   if(!response.ok)throw new Error(response.status===404?'No matching PubChem compound was found.':'PubChem search is temporarily unavailable.');
+   const result=await response.json(),cid=result?.IdentifierList?.CID?.[0];if(!cid)throw new Error('No matching PubChem compound was found.');
+   button.textContent='Loading 3D…';
+   const structure=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/SDF?record_type=3d');
+   if(!structure.ok)throw new Error(structure.status===404?'PubChem has no 3D conformer available for this compound.':'PubChem could not provide its 3D structure.');
+   const data=parsePubChemSDF(await structure.text());
+   document.getElementById('reset').click();
+   const made=data.atoms.map(a=>addAtom(a.symbol,a.x,a.y,a.z));
+   data.charges.forEach((charge,index)=>{if(made[index]){made[index].charge=charge;made[index].electrons=def(made[index].s).z-charge;updateChargeBadge(made[index])}});
+   data.edges.forEach(edge=>addBond(made[edge.a],made[edge.b],edge.order,true,false));
+   made.forEach(a=>{a.vx=0;a.vy=0;a.vz=0});select(made[0]);bonds.forEach(updateBond);updateUI();
+   notify('Imported PubChem CID '+cid+' · '+made.length+' atoms · '+data.edges.length+' bonds');
+  }catch(error){notify(error.message||'Could not import this compound.')}
+  finally{button.disabled=false;button.textContent='Import 3D'}
+ }
+ document.getElementById('importButton').onclick=importPubChem;
+ document.getElementById('importName').addEventListener('keydown',event=>{if(event.key==='Enter')importPubChem()});
+
 
 function animate(){requestAnimationFrame(animate);applyIonicForces();settleImportedIonsImmediately();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
