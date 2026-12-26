@@ -649,6 +649,13 @@ function findResonanceShifts(list){
   else if(first.b===second.b){middle=first.b;outerA=first.a;outerB=second.a}
   if(!middle||outerA===outerB)continue;
   if(![outerA,middle,outerB].every(a=>['B','C','N','O','P','S'].includes(a.s)))continue;
+  // Two single bonds are not automatically a resonance system.
+  // Only allow this starting form for the O–O–O skeleton (ozone);
+  // otherwise ordinary molecules such as sucrose could be changed into
+  // impossible structures by arbitrarily turning one sigma bond into a pi bond.
+  if(first.order===1&&second.order===1&&
+     !(outerA.s==='O'&&middle.s==='O'&&outerB.s==='O'&&
+       middle.bonded.length===2&&outerA.bonded.length===1&&outerB.bonded.length===1))continue;
   moves.push({first,second,middle,outerA,outerB});
  }
  return moves;
