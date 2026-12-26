@@ -956,16 +956,35 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
    const response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/cids/JSON');
    if(!response.ok)throw new Error(response.status===404?'No matching PubChem compound was found.':'PubChem search is temporarily unavailable.');
    const result=await response.json(),cid=result?.IdentifierList?.CID?.[0];if(!cid)throw new Error('No matching PubChem compound was found.');
+   let data=null,source='3D';
    button.textContent='Loading 3D…';
-   const structure=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/SDF?record_type=3d');
-   if(!structure.ok)throw new Error(structure.status===404?'PubChem has no 3D conformer available for this compound.':'PubChem could not provide its 3D structure.');
-   const data=parsePubChemSDF(await structure.text());
+   const base='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/SDF?record_type=';
+   const threeD=await fetch(base+'3d');
+   if(threeD.ok){
+    try{data=parsePubChemSDF(await threeD.text())}catch(error){data=null}
+   }else if(threeD.status!==404&&!threeD.ok){
+    throw new Error('PubChem could not provide its 3D structure.');
+   }
+   if(!data){
+    button.textContent='Loading 2D…';
+    const twoD=await fetch(base+'2d');
+    if(!twoD.ok)throw new Error(twoD.status===404?'PubChem has neither a usable 3D conformer nor a 2D structure for this compound.':'PubChem could not provide its 2D structure.');
+    data=parsePubChemSDF(await twoD.text());source='2D · generated 3D';
+   }
    document.getElementById('reset').click();
-   const made=data.atoms.map(a=>addAtom(a.symbol,a.x,a.y,a.z));
+   const fallback=source!=='3D';
+   const made=data.atoms.map((a,index)=>{
+    const z=fallback?((Math.sin((index+1)*2.399963)*.18)+(Math.cos((index+1)*1.618)*.08)):a.z;
+    return addAtom(a.symbol,a.x,a.y,z);
+   });
    data.charges.forEach((charge,index)=>{if(made[index]){made[index].charge=charge;made[index].electrons=def(made[index].s).z-charge;updateChargeBadge(made[index])}});
-   data.edges.forEach(edge=>addBond(made[edge.a],made[edge.b],edge.order,true,false));
+   data.edges.forEach(edge=>addBond(made[edge.a],made[edge.b],edge.order,true,fallback));
+   if(fallback){
+    solveBondConstraints();
+    bonds.forEach(updateBond);
+   }
    made.forEach(a=>{a.vx=0;a.vy=0;a.vz=0});select(made[0]);bonds.forEach(updateBond);updateUI();
-   notify('Imported PubChem CID '+cid+' · '+made.length+' atoms · '+data.edges.length+' bonds · scale '+data.fitScale.toFixed(2)+'×');
+   notify('Imported PubChem CID '+cid+' · '+made.length+' atoms · '+data.edges.length+' bonds · '+source);
   }catch(error){notify(error.message||'Could not import this compound.')}
   finally{button.disabled=false;button.textContent='Import 3D'}
  }
