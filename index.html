@@ -363,14 +363,9 @@ function rebuildBondVisual(b){
  if(b.line)atomGroup.remove(b.line);
  const line=new THREE.Group();
  if(b.ionic){
-  const glow=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,1,16),new THREE.MeshBasicMaterial({color:0x9b6bff,transparent:true,opacity:.2,depthWrite:false,blending:THREE.AdditiveBlending}));
-  line.add(glow);
-  const positiveAtStart=(b.a.charge||0)>0;
-  const colors=positiveAtStart?[0xef4444,0xa855f7,0x3b82f6]:[0x3b82f6,0xa855f7,0xef4444];
-  colors.forEach(color=>{
-   const rod=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,1,16),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.45,metalness:.15,roughness:.3}));
-   line.add(rod);
-  });
+  const halfLength=new THREE.Mesh(new THREE.CylinderGeometry(.062,.062,1,16),new THREE.MeshBasicMaterial({color:0xef2020}));
+  const halfBlue=new THREE.Mesh(new THREE.CylinderGeometry(.062,.062,1,16),new THREE.MeshBasicMaterial({color:0x0866ff}));
+  line.add(halfLength,halfBlue);
  }else{
   const rodCount=Math.max(1,Math.min(3,Math.ceil(b.order)));
   for(let i=0;i<rodCount;i++){
@@ -421,13 +416,13 @@ function updateBond(b){
  b.line.position.copy(start.add(end).multiplyScalar(.5));
  b.line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
  if(b.ionic){
-  b.line.children[0].position.set(0,0,0);
-  b.line.children[0].scale.set(1,gap,1);
-  for(let i=0;i<3;i++){
-   const segment=b.line.children[i+1];
-   segment.position.set(0,(i-1)*gap/3,0);
-   segment.scale.set(1,gap/3,1);
-  }
+  const positiveAtStart=(b.a.charge||0)>0;
+  const red=b.line.children[positiveAtStart?0:1];
+  const blue=b.line.children[positiveAtStart?1:0];
+  red.position.set(0,-gap/4,0);
+  blue.position.set(0,gap/4,0);
+  red.scale.set(1,gap/2,1);
+  blue.scale.set(1,gap/2,1);
   return;
  }
  // Separate parallel rods along screen-right, projected perpendicular to the bond.
