@@ -799,6 +799,24 @@ function makeMoleculeSDF(list){
  lines.push('M  END','$$$$');
  return lines.join('\n');
 }
+function compositionalMoleculeName(list){
+ const counts=new Map();
+ list.forEach(a=>counts.set(a.s,(counts.get(a.s)||0)+1));
+ if(counts.size!==2)return null;
+ const prefixes=['','mono','di','tri','tetra','penta','hexa','hepta','octa','nona','deca'];
+ const suffix={O:'oxide',F:'fluoride',Cl:'chloride',Br:'bromide',I:'iodide',S:'sulfide',Se:'selenide',Te:'telluride',N:'nitride',P:'phosphide',As:'arsenide',C:'carbide',Si:'silicide',B:'boride',H:'hydride'};
+ const pair=[...counts].map(([s,count])=>({s,count,element:elements.find(e=>e.s===s)}));
+ if(pair.some(x=>!x.element||x.element.metal||x.element.stable))return null;
+ pair.sort((a,b)=>a.element.en-b.element.en);
+ const [first,second]=pair;
+ const prefix=n=>prefixes[n]||(''+n+'-');
+ const firstName=first.element.n.toLowerCase();
+ const secondName=suffix[second.s];
+ if(!secondName)return null;
+ const firstPart=(first.count>1?prefix(first.count):'')+firstName;
+ const secondPart=prefix(second.count)+secondName;
+ return firstPart+' '+secondPart;
+}
 async function lookupMoleculeName(list,key){
  if(moleculeNameCache.has(key))return moleculeNameCache.get(key);
  const sdf=makeMoleculeSDF(list);
@@ -813,7 +831,7 @@ async function lookupMoleculeName(list,key){
  const propResponse=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/property/IUPACName,Title/JSON');
  if(!propResponse.ok)throw new Error('Could not retrieve the molecule name');
  const props=await propResponse.json(),record=props.PropertyTable?.Properties?.[0];
- const name=record?.IUPACName||record?.Title||'Known in PubChem (CID '+cid+')';
+ const name=compositionalMoleculeName(list)||record?.IUPACName||record?.Title||'Known in PubChem (CID '+cid+')';
  moleculeNameCache.set(key,name);
  return name;
 }
