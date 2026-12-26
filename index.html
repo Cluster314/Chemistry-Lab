@@ -141,7 +141,7 @@ function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSiz
 new ResizeObserver(resize).observe(scene);resize();
 function def(s){return elements.find(e=>e.s===s)}
 function addAtom(s,x=0,y=0,z=0){const e=def(s);if(!e)return;const g=new THREE.Group();const geo=new THREE.SphereGeometry(e.r,40,32);const mat=new THREE.MeshPhysicalMaterial({color:e.c,metalness:.08,roughness:.19,clearcoat:1,clearcoatRoughness:.08});const mesh=new THREE.Mesh(geo,mat);mesh.userData.atomId=nextId;g.add(mesh);const glow=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.035,32,24),new THREE.MeshBasicMaterial({color:e.c,transparent:true,opacity:.07,side:THREE.BackSide}));g.add(glow);g.position.set(x,y,z);g.userData.atomId=nextId;atomGroup.add(g);const ring=new THREE.Mesh(new THREE.SphereGeometry(e.r*1.09,40,32),new THREE.MeshBasicMaterial({color:0x42e6b5,side:THREE.BackSide,transparent:true,opacity:1,depthWrite:false}));ring.visible=false;g.add(ring);const a={id:nextId++,s,x,y,z,group:g,mesh,ring,bonded:[],charge:0,electrons:e.z,structureId:null,vx:0,vy:0,vz:0,chargeBadge:null};atoms.push(a);select(a);updateUI();return a}
-function updateChargeBadge(a){if(a.chargeBadge){a.group.remove(a.chargeBadge);a.chargeBadge.material.map?.dispose();a.chargeBadge.material.dispose();a.chargeBadge=null}const q=a.resonanceCharge??a.charge;if(!q)return;const c=document.createElement('canvas');c.width=128;c.height=128;const x=c.getContext('2d');x.beginPath();x.arc(64,64,55,0,Math.PI*2);x.fillStyle=q>0?'#2868e8':'#13a66f';x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font='bold 66px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText((q>0?'+':'−')+(Math.abs(q)>1?Math.abs(q):''),64,67);const texture=new THREE.CanvasTexture(c),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}),sprite=new THREE.Sprite(material);sprite.scale.set(.58,.58,.58);sprite.position.set(atomRadius(a)*.85,atomRadius(a)*.85,.2);sprite.renderOrder=10;a.group.add(sprite);a.chargeBadge=sprite}
+function updateChargeBadge(a){if(a.chargeBadge){a.group.remove(a.chargeBadge);a.chargeBadge.material.map?.dispose();a.chargeBadge.material.dispose();a.chargeBadge=null}const q=a.resonanceCharge??a.charge;if(!q)return;const c=document.createElement('canvas');c.width=128;c.height=128;const x=c.getContext('2d');x.beginPath();x.arc(64,64,55,0,Math.PI*2);x.fillStyle=q>0?'#ef4444':'#2563eb';x.fill();x.lineWidth=7;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font='bold 66px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText((q>0?'+':'−')+(Math.abs(q)>1?Math.abs(q):''),64,67);const texture=new THREE.CanvasTexture(c),material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}),sprite=new THREE.Sprite(material);sprite.scale.set(.58,.58,.58);sprite.position.set(atomRadius(a)*.85,atomRadius(a)*.85,.2);sprite.renderOrder=10;a.group.add(sprite);a.chargeBadge=sprite}
 function setIonCharge(a,q){a.charge=q;a.electrons=def(a.s).z-q;updateChargeBadge(a)}
 const ORBITAL_ORDER=[
  {name:'1s',n:1,capacity:2},{name:'2s',n:2,capacity:2},{name:'2p',n:2,capacity:6},
@@ -361,10 +361,22 @@ function idealAngle(center){
 function bondDistance(a,b){return atomRadius(a)+atomRadius(b)+NOODLE_LENGTH}
 function rebuildBondVisual(b){
  if(b.line)atomGroup.remove(b.line);
- const line=new THREE.Group(),rodCount=Math.max(1,Math.min(3,Math.ceil(b.order)));
- for(let i=0;i<rodCount;i++){
-  const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:b.order%1!==0&&i===rodCount-1,opacity:b.order%1!==0&&i===rodCount-1?.48:1});
-  const rod=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1,12),material);line.add(rod);
+ const line=new THREE.Group();
+ if(b.ionic){
+  const glow=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,1,16),new THREE.MeshBasicMaterial({color:0x9b6bff,transparent:true,opacity:.2,depthWrite:false,blending:THREE.AdditiveBlending}));
+  line.add(glow);
+  const positiveAtStart=(b.a.charge||0)>0;
+  const colors=positiveAtStart?[0xef4444,0xa855f7,0x3b82f6]:[0x3b82f6,0xa855f7,0xef4444];
+  colors.forEach(color=>{
+   const rod=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,1,16),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.45,metalness:.15,roughness:.3}));
+   line.add(rod);
+  });
+ }else{
+  const rodCount=Math.max(1,Math.min(3,Math.ceil(b.order)));
+  for(let i=0;i<rodCount;i++){
+   const material=new THREE.MeshStandardMaterial({color:0xc7d5e8,metalness:.65,roughness:.25,transparent:b.order%1!==0&&i===rodCount-1,opacity:b.order%1!==0&&i===rodCount-1?.48:1});
+   const rod=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1,12),material);line.add(rod);
+  }
  }
  b.line=line;atomGroup.add(line);updateBond(b);
 }
@@ -408,6 +420,16 @@ function updateBond(b){
  const start=aPos.clone().addScaledVector(direction,atomRadius(b.a)),end=bPos.clone().addScaledVector(direction,-atomRadius(b.b));
  b.line.position.copy(start.add(end).multiplyScalar(.5));
  b.line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);
+ if(b.ionic){
+  b.line.children[0].position.set(0,0,0);
+  b.line.children[0].scale.set(1,gap,1);
+  for(let i=0;i<3;i++){
+   const segment=b.line.children[i+1];
+   segment.position.set(0,(i-1)*gap/3,0);
+   segment.scale.set(1,gap/3,1);
+  }
+  return;
+ }
  // Separate parallel rods along screen-right, projected perpendicular to the bond.
  camera.updateMatrixWorld();
  const screenRight=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
@@ -784,7 +806,7 @@ scene.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('element'
 document.getElementById('selectMolecule').onclick=selectMolecule;
 document.getElementById('selectAtom').onclick=()=>{if(selected)select(selected)};
 
-function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;document.querySelector('main').classList.toggle('ionic-layout',ionicMode);document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Right-drag: rotate · Select an ion and transfer an electron to another ion':'Left-drag: move · Hold atom: disconnect bonds · Right-drag: rotate · Wheel: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — no covalent noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
+function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;document.querySelector('main').classList.toggle('ionic-layout',ionicMode);document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Right-drag: rotate · Select an ion and transfer an electron to another ion · red + / blue −':'Left-drag: move · Hold atom: disconnect bonds · Right-drag: rotate · Wheel: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — red-to-blue ionic noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
 document.getElementById('transferElectron').onclick=()=>{if(transferFrom){transferFrom=null;updateUI();notify('Electron transfer cancelled');return}if(ionicMode&&selected&&!groupSelected){transferFrom=selected;updateUI();notify('Choose a receiving ion in the 3D scene')}};
 document.getElementById('reset').onclick=()=>{atoms=[];bonds=[];transferFrom=null;while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
 function deleteAtoms(list){
@@ -840,10 +862,9 @@ function isIonicSDFConnection(a,b){
  return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&a.symbol!==b.symbol);
 }
 function removeImportedIonicNoodle(bond){
- if(!bond||!bond.line)return false;
- atomGroup.remove(bond.line);
- bond.line=null;
- bond.visualHidden=true;
+ if(!bond)return false;
+ bond.visualHidden=false;
+ rebuildBondVisual(bond);
  return true;
 }
 function parsePubChemSDF(sdf){
