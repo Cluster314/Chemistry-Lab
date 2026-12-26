@@ -332,7 +332,7 @@ function settleImportedIonsImmediately(){
 function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).reduce((n,x)=>n+x.order,0)}
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
-const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},Na:{capacity:0},Mg:{capacity:0},Li:{capacity:0},K:{capacity:0},Ca:{capacity:0},Si:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0}};
+const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},Na:{capacity:1},Mg:{capacity:2},Li:{capacity:1},K:{capacity:1},Ca:{capacity:2},Si:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0}};
 function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
 function canExtendPiSystem(a,order=1,other=null){
  if(order!==1||a.s!=='O'||other?.s!=='O'||bondValence(a)!==bondCapacity(a))return false;
@@ -342,7 +342,7 @@ function canExtendPiSystem(a,order=1,other=null){
 function hasBondCapacity(a,order=1,other=null){
  return bondValence(a)+order<=bondCapacity(a)||canExtendPiSystem(a,order,other);
 }
-function isCovalentElement(s){return !['Li','Na','K','Be','Mg','Ca'].includes(s)}
+function isCovalentElement(s){return !['Be'].includes(s)}
 function idealAngle(center){
  // Estimate the local VSEPR geometry from the number of bonded directions,
  // not the order of an individual bond. A double bond is still one direction.
@@ -553,7 +553,7 @@ function tryAutoBond(a){
   if(addBond(a,c.b,order)){solveBondConstraints();notify(`${a.s} + ${c.b.s}: bond formed`);}
  }
 }
-function isCommonPair(a,b){const pairs=['H-H','H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','S-F','P-O','P-H'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
+function isCommonPair(a,b){const pairs=['H-H','H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','S-F','P-O','P-H','Li-C','Li-H','Li-O','Li-N','Li-F','Li-Cl','Li-S','Na-C','Na-H','Na-O','Na-N','Na-F','Na-Cl','Na-S','K-C','K-H','K-O','K-N','K-F','K-Cl','K-S','Mg-C','Mg-H','Mg-O','Mg-N','Mg-F','Mg-Cl','Mg-S','Ca-C','Ca-H','Ca-O','Ca-N','Ca-F','Ca-Cl','Ca-S'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
 function select(a){selected=a;groupSelected=false;atoms.forEach(x=>{if(x.ring)x.ring.visible=x===a});updateUI()}
 function flashTarget(a){
  if(!a||!a.group)return;
