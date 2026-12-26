@@ -86,7 +86,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 <section class="panel right">
  <div class="panel-head">Molecule inspector</div>
  <div class="right-content">
-  <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><div class="molecule-name" id="moleculeName">Unknown molecule</div><span id="valid" class="status">Nothing selected</span><div class="actions"><button id="selectMolecule">Select whole molecule</button><button id="selectAtom">Select atom</button></div><div class="actions"><button id="resonanceShift" style="display:none">Shift resonance</button></div></div>
+  <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span><div class="actions"><button id="selectMolecule">Select whole molecule</button><button id="selectAtom">Select atom</button></div><div class="actions"><button id="resonanceShift" style="display:none">Shift resonance</button></div></div>
   <div class="stat"><label>SELECTED ATOM</label><strong id="selectedAtom">—</strong><div id="atomStats" class="muted" style="margin-top:6px">Choose an atom in the scene.</div><div id="bondCircles" class="bond-supply"></div><div id="bondHelp" class="bond-help">Drag a circle onto an atom in the 3D lab to create a bond.</div><div class="actions"><button id="transferElectron" disabled>Transfer electron to…</button></div><div id="ionStatus" class="muted" style="margin-top:7px">Neutral atom · 0 charge</div></div>
   <div class="stat"><label>COVALENT NEIGHBORS</label><div id="neighbors" class="empty">Select an atom to see nearby atoms it could bond with.</div></div>
   <div class="stat"><label>CONNECTED MOLECULE</label><strong id="atominfo">0</strong><div class="muted" style="margin-top:5px">atoms</div></div>
@@ -774,190 +774,16 @@ function chemistryAssessment(list){
  notes.push('Formal charges and lone pairs are rule-based estimates; radicals, resonance, orbital states, and unusual valences need a fuller electronic-structure model.');
  return notes;
 }
-let moleculeNameCache=new Map(),moleculeNameTimer=null,moleculeNameRequest=0,lastMoleculeNameKey='';
-function moleculeStereoKey(members,local){
- const memberSet=new Set(members),neighbors=new Map(members.map(a=>[a,[]]));
- local.forEach(b=>{
-  if(b.ionic||b.order!==1)return;
-  neighbors.get(b.a)?.push(b.b);
-  neighbors.get(b.b)?.push(b.a);
- });
- const signatures=[];
- for(const center of members){
-  const linked=(neighbors.get(center)||[]).filter(a=>memberSet.has(a)).sort((a,b)=>a.id-b.id);
-  if(linked.length!==4)continue;
-  const origin=new THREE.Vector3(center.x,center.y,center.z||0);
-  const v=linked.map(a=>new THREE.Vector3(a.x,a.y,a.z||0).sub(origin));
-  const volume=new THREE.Vector3().subVectors(v[0],v[3]).dot(new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(v[1],v[3]),new THREE.Vector3().subVectors(v[2],v[3])));
-  signatures.push(center.id+':'+(Math.abs(volume)<1e-4?'?':volume>0?'+':'-'));
- }
- return signatures.sort().join(',');
-}
-function moleculeStructureKey(list){
- const members=[...list].sort((a,b)=>a.id-b.id),local=bonds.filter(b=>members.includes(b.a)&&members.includes(b.b));
- const graph=members.map(a=>a.id+':'+a.s+':'+(a.charge||0)).join('|')+';'+local.map(b=>{const x=Math.min(b.a.id,b.b.id),y=Math.max(b.a.id,b.b.id);return x+'-'+y+'-'+b.order+'-'+(b.ionic?1:0)}).sort().join('|');
- return graph+';stereo:'+moleculeStereoKey(members,local);
-}
-function makeMoleculeSDF(list){
- const members=[...list].sort((a,b)=>a.id-b.id),index=new Map(members.map((a,i)=>[a,i]));
- const local=bonds.filter(b=>index.has(b.a)&&index.has(b.b));
- if(!members.length||members.length>999||local.length>999)throw new Error('Structure is too large for this identifier');
- if(local.some(b=>b.ionic))throw new Error('Ionic structures are not supported by this structure lookup yet');
- const lines=['Chemistry Lab structure','  ChemistryLab 3D','',''+String(members.length).padStart(3)+String(local.length).padStart(3)+'  0  0  0  0            999 V2000'];
- members.forEach(a=>{
-  const coordinate=value=>(Number.isFinite(value)?value:0).toFixed(4).padStart(10);
-  const linked=local.filter(b=>!b.ionic&&b.order===1&&(b.a===a||b.b===a)).map(b=>b.a===a?b.b:b.a).sort((x,y)=>index.get(x)-index.get(y));
-  let parity=0;
-  if(linked.length===4){
-   const origin=new THREE.Vector3(a.x,a.y,a.z||0);
-   const vectors=linked.map(n=>new THREE.Vector3(n.x,n.y,n.z||0).sub(origin));
-   const volume=vectors[0].clone().sub(vectors[3]).dot(vectors[1].clone().sub(vectors[3]).cross(vectors[2].clone().sub(vectors[3])));
-   if(Math.abs(volume)>1e-4)parity=volume>0?1:2;
-  }
-  lines.push(coordinate(a.x)+coordinate(a.y)+coordinate(a.z)+' '+a.s.padEnd(3)+' 0  0'+String(parity).padStart(3)+'  0  0  0  0  0  0  0  0');
- });
- local.forEach(b=>{
-  const order=b.order===1.5?4:Math.round(b.order);
-  if(![1,2,3,4].includes(order))throw new Error('Unsupported bond order in structure');
-  lines.push(String(index.get(b.a)+1).padStart(3)+String(index.get(b.b)+1).padStart(3)+String(order).padStart(3)+'  0  0  0  0');
- });
- const charged=members.map((a,i)=>({i,charge:a.charge||0})).filter(x=>x.charge);
- for(let i=0;i<charged.length;i+=8){
-  const batch=charged.slice(i,i+8);
-  lines.push('M  CHG'+String(batch.length).padStart(3)+batch.map(x=>String(x.i+1).padStart(4)+String(x.charge).padStart(4)).join(''));
- }
- const radicals=members.map((a,i)=>{
-  const used=local.filter(b=>b.a===a||b.b===a).reduce((sum,b)=>sum+b.order,0);
-  const valence=({H:1,B:3,C:4,N:5,O:6,F:7,Al:3,P:5,S:6,Cl:7,Br:7,Li:1,Na:1,K:1,Mg:2,Ca:2,Si:4})[a.s];
-  const remaining=valence-used;
-  return {i,count:Math.max(0,Math.floor(remaining))};
- }).filter(x=>x.count%2===1&&x.count>0);
- for(let i=0;i<radicals.length;i+=8){
-  const batch=radicals.slice(i,i+8);
-  lines.push('M  RAD'+String(batch.length).padStart(3)+batch.map(x=>String(x.i+1).padStart(4)+String(2).padStart(4)).join(''));
- }
- lines.push('M  END','$$$$');
- return lines.join('\n');
-}
-function compositionalMoleculeName(list){
- const counts=new Map();
- list.forEach(a=>counts.set(a.s,(counts.get(a.s)||0)+1));
- if(counts.size!==2)return null;
- const prefixes=['','mono','di','tri','tetra','penta','hexa','hepta','octa','nona','deca'];
- const suffix={O:'oxide',F:'fluoride',Cl:'chloride',Br:'bromide',I:'iodide',S:'sulfide',Se:'selenide',Te:'telluride',N:'nitride',P:'phosphide',As:'arsenide',C:'carbide',Si:'silicide',B:'boride',H:'hydride'};
- const pair=[...counts].map(([s,count])=>({s,count,element:elements.find(e=>e.s===s)}));
- if(pair.some(x=>!x.element||x.element.metal||x.element.stable))return null;
- pair.sort((a,b)=>a.element.en-b.element.en);
- const [first,second]=pair;
- const prefix=n=>prefixes[n]||(''+n+'-');
- const firstName=first.element.n.toLowerCase();
- const secondName=suffix[second.s];
- if(!secondName)return null;
- const firstPart=(first.count>1?prefix(first.count):'')+firstName;
- const secondPart=prefix(second.count)+secondName;
- return firstPart+' '+secondPart;
-}
-async function lookupMoleculeName(list,key){
- if(moleculeNameCache.has(key))return moleculeNameCache.get(key);
- const members=[...list];
- const isolatedAtom=members.length===1&&!bonds.some(b=>b.a===members[0]||b.b===members[0]);
- if(isolatedAtom){
-  const element=def(members[0].s);
-  const name=element?.n||members[0].s;
-  moleculeNameCache.set(key,name);
-  return name;
- }
- const localBonds=bonds.filter(b=>members.includes(b.a)&&members.includes(b.b)&&!b.ionic&&b.order===1);
- const hasUnspecifiedStereo=members.some(center=>{
-  if(center.s!=='C')return false;
-  const linked=localBonds.filter(b=>b.a===center||b.b===center).map(b=>b.a===center?b.b:b.a).sort((a,b)=>a.id-b.id);
-  const symbols=linked.map(a=>a.s);
-  if(linked.length===3&&!symbols.includes('H'))return new Set(symbols).size>1;
-  if(linked.length!==4||new Set(symbols).size<2)return false;
-  const origin=new THREE.Vector3(center.x,center.y,center.z||0);
-  const vectors=linked.map(a=>new THREE.Vector3(a.x,a.y,a.z||0).sub(origin));
-  const volume=vectors[0].clone().sub(vectors[3]).dot(vectors[1].clone().sub(vectors[3]).cross(vectors[2].clone().sub(vectors[3])));
-  return Math.abs(volume)<1e-4;
- });
- if(hasUnspecifiedStereo){
-  const message='Stereochemistry unspecified — exact isomer cannot be identified';
-  moleculeNameCache.set(key,message);
-  return message;
- }
- let response;
- {
-  const sdf=makeMoleculeSDF(list);
-  const body=new URLSearchParams({sdf});
-  response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON?identity_type=same_stereo',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
- }
- if(!response.ok){
-  if(response.status===404){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
-  throw new Error('PubChem lookup failed ('+response.status+')');
- }
- const data=await response.json(),cid=data.IdentifierList?.CID?.[0];
- if(!cid){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
- const base='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/';
- const [propResponse,synResponse]=await Promise.all([
-  fetch(base+'property/Title,IUPACName,MolecularFormula/JSON'),
-  fetch(base+'synonyms/JSON')
- ]);
- if(!propResponse.ok)throw new Error('Could not retrieve the molecule name');
- const props=await propResponse.json(),record=props.PropertyTable?.Properties?.[0];
- const expectedCounts={};
- list.forEach(atom=>expectedCounts[atom.s]=(expectedCounts[atom.s]||0)+1);
- const returnedCounts={};
- (record?.MolecularFormula||'').match(/[A-Z][a-z]?\d*/g)?.forEach(part=>{
-  const match=part.match(/^([A-Z][a-z]?)(\d*)$/);
-  if(match)returnedCounts[match[1]]=Number(match[2]||1);
- });
- const sameFormula=Object.keys(expectedCounts).length===Object.keys(returnedCounts).length&&
-  Object.keys(expectedCounts).every(symbol=>expectedCounts[symbol]===returnedCounts[symbol]);
- if(!sameFormula){
-  const message='No exact structure match in PubChem';
-  moleculeNameCache.set(key,message);
-  return message;
- }
- let synonyms=[];
- if(synResponse.ok){
-  const synonymData=await synResponse.json();
-  synonyms=synonymData.InformationList?.Information?.[0]?.Synonym||[];
- }
- const genericNames=new Set(['hexose','pentose','triose','tetrose','heptose','octose','nonose','decose','hexopyranose','hexofuranose','pentopyranose','pentofuranose','monosaccharide','disaccharide','polysaccharide','aldose','ketose','alcohol','ether','ketone','aldehyde','carboxylic acid']);
- const isSpecificName=name=>typeof name==='string'&&/[A-Za-z]/.test(name)&&name.length<100&&!genericNames.has(name.trim().toLowerCase())&&!/^\d{2,}[-/\d]*$/.test(name);
- const usefulSynonym=synonyms.find(isSpecificName);
- const title=isSpecificName(record?.Title)?record.Title:null;
- const name=title||usefulSynonym||record?.IUPACName||'Known in PubChem (CID '+cid+')';
- moleculeNameCache.set(key,name);
- return name;
-}
-function scheduleMoleculeNameLookup(list){
- const output=document.getElementById('moleculeName');
- if(!list.length){output.textContent='Unknown molecule';lastMoleculeNameKey='';return}
- const key=moleculeStructureKey(list);
- if(key===lastMoleculeNameKey)return;
- lastMoleculeNameKey=key;
- const request=++moleculeNameRequest;
- output.textContent=moleculeNameCache.get(key)||'Checking PubChem…';
- clearTimeout(moleculeNameTimer);
- moleculeNameTimer=setTimeout(async()=>{
-  try{
-   const name=await lookupMoleculeName(list,key);
-   if(request===moleculeNameRequest&&key===lastMoleculeNameKey)output.textContent=name;
-  }catch(error){
-   if(request===moleculeNameRequest&&key===lastMoleculeNameKey)output.textContent=error.message.includes('Ionic structures')?'Ionic structure lookup not supported yet':'Name lookup unavailable';
-  }
- },650);
-}
 function updateUI(){
  document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
  const list=selected?connected(selected):[];
  const formulaGroup=selected?(selected.structureId!==null&&selected.structureId!==undefined?atoms.filter(a=>a.structureId===selected.structureId):(ionicMode?ionicGroup(selected):list)):[];
   document.getElementById('formula').textContent=selected?formula(formulaGroup,ionicMode&&!!selected.charge):'—';
- scheduleMoleculeNameLookup(formulaGroup);
+
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
- if(!selected){lastMoleculeNameKey='';moleculeNameRequest++;clearTimeout(moleculeNameTimer);document.getElementById('moleculeName').textContent='Unknown molecule';v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';document.getElementById('bondCircles').innerHTML='';document.getElementById('bondHelp').textContent='Select an individual atom to see its available bond circles.';document.getElementById('transferElectron').disabled=true;document.getElementById('transferElectron').style.display=ionicMode?'':'none';document.getElementById('ionStatus').style.display=ionicMode?'':'none';neighborBox.parentElement.style.display=ionicMode?'':'none';neighborBox.textContent='Select an ion to see nearby ions.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';document.getElementById('resonanceShift').style.display='none';return}
+ if(!selected){v.textContent='Nothing selected';v.className='status';selectedLabel.textContent='—';stats.textContent='Choose an atom in the scene.';document.getElementById('bondCircles').innerHTML='';document.getElementById('bondHelp').textContent='Select an individual atom to see its available bond circles.';document.getElementById('transferElectron').disabled=true;document.getElementById('transferElectron').style.display=ionicMode?'':'none';document.getElementById('ionStatus').style.display=ionicMode?'':'none';neighborBox.parentElement.style.display=ionicMode?'':'none';neighborBox.textContent='Select an ion to see nearby ions.';document.getElementById('details').textContent='Select an atom or molecule to inspect it.';document.getElementById('resonanceShift').style.display='none';return}
  const cap=bondCapacity(selected),used=bondValence(selected),remaining=Math.max(0,cap-used)+(connected(selected).filter(x=>x.s==='O').length===2&&selected.s==='O'&&bondValence(selected)===bondCapacity(selected)&&bonds.some(b=>!b.ionic&&(b.a===selected||b.b===selected)&&b.order===2&&b.a.s==='O'&&b.b.s==='O')?1:0);
  const resonanceButton=document.getElementById('resonanceShift');
  const resonanceMoves=findResonanceShifts(list);
