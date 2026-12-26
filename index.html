@@ -962,8 +962,8 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
    const threeD=await fetch(base+'3d');
    if(threeD.ok){
     try{data=parsePubChemSDF(await threeD.text())}catch(error){data=null}
-   }else if(threeD.status!==404&&!threeD.ok){
-    throw new Error('PubChem could not provide its 3D structure.');
+   }else if(threeD.status>=500||threeD.status===429){
+    throw new Error('PubChem is temporarily unavailable. Try importing again.');
    }
    if(!data){
     button.textContent='Loading 2D…';
