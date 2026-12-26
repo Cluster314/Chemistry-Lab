@@ -836,7 +836,7 @@ function makeMoleculeSDF(list){
   const batch=radicals.slice(i,i+8);
   lines.push('M  RAD'+String(batch.length).padStart(3)+batch.map(x=>String(x.i+1).padStart(4)+String(2).padStart(4)).join(''));
  }
- lines.push('M  END','$$');
+ lines.push('M  END','$$$$');
  return lines.join('\n');
 }
 function compositionalMoleculeName(list){
