@@ -689,8 +689,11 @@ function findResonanceShifts(list){
   // three-center oxygen chains or nitrogen centers with two terminal oxygens.
   const oxygenChain=outerA.s==='O'&&middle.s==='O'&&outerB.s==='O'&&middle.bonded.length===2&&outerA.bonded.length===1&&outerB.bonded.length===1;
   const nitroCenter=middle.s==='N'&&outerA.s==='O'&&outerB.s==='O'&&middle.bonded.length>=3&&outerA.bonded.length===1&&outerB.bonded.length===1;
-  if(first.order===1&&second.order===1&&!(oxygenChain||nitroCenter))continue;
-  if(middle.s==='N'&&!nitroCenter)continue;
+  // Only expose a shift when the pair is a complete recognized
+  // resonance unit. This prevents Kekule bonds elsewhere in a large
+  // imported molecule from being mistaken for a nitro-group shift.
+  if(!oxygenChain&&!nitroCenter)continue;
+  if(![1,2].includes(first.order)||![1,2].includes(second.order))continue;
   moves.push({first,second,middle,outerA,outerB});
  }
  return moves;
