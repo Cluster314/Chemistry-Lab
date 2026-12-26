@@ -481,14 +481,44 @@ function solveBondConstraints(){
      const entry=corrections.get(atom)||{delta:new THREE.Vector3(),count:0};
      entry.delta.add(delta);entry.count++;corrections.set(atom,entry);
     };
+    const neighborAtoms=links.map(b=>b.a===center?b.b:b.a);
+    const currentDirections=neighborAtoms.map(a=>new THREE.Vector3(a.x,a.y,a.z||0).sub(c).normalize());
+    const count=links.length;
+    let geometry=null;
+    if(count===2)geometry=[new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)];
+    else if(count===3)geometry=[0,1,2].map(i=>new THREE.Vector3(Math.cos(i*2*Math.PI/3),Math.sin(i*2*Math.PI/3),0));
+    else if(count===4)geometry=[new THREE.Vector3(1,1,1),new THREE.Vector3(1,-1,-1),new THREE.Vector3(-1,1,-1),new THREE.Vector3(-1,-1,1)].map(v=>v.normalize());
+    else if(count===5)geometry=[new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1),...([0,1,2].map(i=>new THREE.Vector3(Math.cos(i*2*Math.PI/3),Math.sin(i*2*Math.PI/3),0)))];
+    else if(count===6)geometry=[new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,-1,0),new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)];
+    let assigned=null;
+    if(geometry){
+     let bestCost=Infinity;
+     const used=new Array(count).fill(false),candidate=new Array(count);
+     const search=depth=>{
+      if(depth===count){
+       let cost=0;
+       for(let i=0;i<count;i++)for(let j=i+1;j<count;j++){
+        const actual=currentDirections[i].dot(currentDirections[j]);
+        const ideal=geometry[candidate[i]].dot(geometry[candidate[j]]);
+        cost+=(actual-ideal)*(actual-ideal);
+       }
+       if(cost<bestCost){bestCost=cost;assigned=candidate.slice()}
+       return;
+      }
+      for(let k=0;k<count;k++)if(!used[k]){
+       used[k]=true;candidate[depth]=k;search(depth+1);used[k]=false;
+      }
+     };
+     search(0);
+    }
     for(let i=0;i<links.length;i++)for(let j=i+1;j<links.length;j++){
-     const bond1=links[i],bond2=links[j];
-     const n1=bond1.a===center?bond1.b:bond1.a,n2=bond2.a===center?bond2.b:bond2.a;
+     const n1=neighborAtoms[i],n2=neighborAtoms[j];
      const v1=new THREE.Vector3(n1.x,n1.y,n1.z||0).sub(c),v2=new THREE.Vector3(n2.x,n2.y,n2.z||0).sub(c);
      const l1=v1.length(),l2=v2.length();if(!l1||!l2)continue;
      const u=v1.clone().normalize(),v=v2.clone().normalize();
      const current=Math.acos(THREE.MathUtils.clamp(u.dot(v),-1,1));
-     const target=idealAngle(center)*Math.PI/180,error=current-target;
+     const target=assigned?Math.acos(THREE.MathUtils.clamp(geometry[assigned[i]].dot(geometry[assigned[j]]),-1,1)):idealAngle(center)*Math.PI/180;
+     const error=current-target;
      if(Math.abs(error)<.001)continue;
      let axis=new THREE.Vector3().crossVectors(u,v);
      if(axis.length()<.001)axis=new THREE.Vector3().crossVectors(u,new THREE.Vector3(0,0,1));
@@ -508,26 +538,6 @@ function solveBondConstraints(){
      atom.group.position.set(atom.x,atom.y,atom.z);
     }
   }
- }
- // Sulfur hexafluoride has six equivalent S-F bonds in an octahedral AX6 layout.
- // The generic pairwise angle solver cannot represent both 90-degree and 180-degree
- // angles at once, so place its six terminal fluorines on the three Cartesian axes.
- for(const center of atoms){
-  if(center.s!=='S')continue;
-  const links=bonds.filter(b=>b.constrain&&!b.ionic&&(b.a===center||b.b===center));
-  if(links.length!==6)continue;
-  const neighbors=links.map(b=>b.a===center?b.b:b.a);
-  if(!neighbors.every(a=>a.s==='F'&&bonds.filter(b=>!b.ionic&&(b.a===a||b.b===a)).length===1))continue;
-  const first=new THREE.Vector3(neighbors[0].x-center.x,neighbors[0].y-center.y,(neighbors[0].z||0)-(center.z||0)).normalize();
-  let up=new THREE.Vector3(0,0,1);
-  if(Math.abs(first.dot(up))>.92)up.set(0,1,0);
-  const second=new THREE.Vector3().crossVectors(first,up).normalize();
-  const third=new THREE.Vector3().crossVectors(first,second).normalize();
-  const directions=[first,first.clone().negate(),second,second.clone().negate(),third,third.clone().negate()];
-  neighbors.forEach((atom,i)=>{
-   const pos=new THREE.Vector3(center.x,center.y,center.z||0).addScaledVector(directions[i],bondDistance(center,atom));
-   atom.x=pos.x;atom.y=pos.y;atom.z=pos.z;atom.group.position.copy(pos);
-  });
  }
  // Angle corrections can slightly change bond lengths when an atom belongs
  // to more than one center. Re-project every bond to its fixed length last.
