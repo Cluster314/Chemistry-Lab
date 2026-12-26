@@ -662,7 +662,7 @@ function dropBondCircle(target,sourceId){
  if(addBond(selected,target,nextOrder)){solveBondConstraints();select(selected);flashTarget(target);notify(['','Single bond added','Double bond formed','Triple bond formed'][nextOrder])}else notify('Could not add that bond');
 }
 function selectMolecule(){if(!selected)return;groupSelected=true;const members=new Set(connected(selected));atoms.forEach(x=>{if(x.ring)x.ring.visible=members.has(x)});updateUI()}
-function connected(start){const seen=new Set(),stack=[start];while(stack.length){const a=stack.pop();if(!a||seen.has(a))continue;seen.add(a);a.bonded.forEach(x=>stack.push(x))}return [...seen]}
+function connected(start){const seen=new Set(),stack=[start];while(stack.length){const atom=stack.pop();if(!atom||seen.has(atom))continue;seen.add(atom);bonds.forEach(b=>{if(b.ionic)return;if(b.a===atom&&!seen.has(b.b))stack.push(b.b);else if(b.b===atom&&!seen.has(b.a))stack.push(b.a)})}return [...seen]}
 function findResonanceShifts(list){
  const local=bonds.filter(b=>!b.ionic&&list.includes(b.a)&&list.includes(b.b));
  const moves=[];
@@ -872,8 +872,11 @@ async function lookupMoleculeName(list,key){
   const synonymData=await synResponse.json();
   synonyms=synonymData.InformationList?.Information?.[0]?.Synonym||[];
  }
- const usefulSynonym=synonyms.find(name=>typeof name==='string'&&/[A-Za-z]/.test(name)&&!/^\d{2,}[-/\d]*$/.test(name)&&name.length<100);
- const name=record?.Title||usefulSynonym||record?.IUPACName||'Known in PubChem (CID '+cid+')';
+ const genericNames=new Set(['hexose','pentose','triose','tetrose','heptose','octose','nonose','decose','monosaccharide','disaccharide','polysaccharide','alcohol','ether','ketone','aldehyde','carboxylic acid']);
+ const isSpecificName=name=>typeof name==='string'&&/[A-Za-z]/.test(name)&&name.length<100&&!genericNames.has(name.trim().toLowerCase())&&!/^\d{2,}[-/\d]*$/.test(name);
+ const usefulSynonym=synonyms.find(isSpecificName);
+ const title=isSpecificName(record?.Title)?record.Title:null;
+ const name=title||usefulSynonym||record?.IUPACName||'Known in PubChem (CID '+cid+')';
  moleculeNameCache.set(key,name);
  return name;
 }
