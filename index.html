@@ -937,7 +937,7 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   if(edges.some(e=>e.a>=atoms.length||e.b>=atoms.length))throw new Error('The structure contains an invalid bond record.');
   const center=atoms.reduce((p,a)=>({x:p.x+a.x/atoms.length,y:p.y+a.y/atoms.length,z:p.z+a.z/atoms.length}),{x:0,y:0,z:0});
   const ratios=edges.map(edge=>{const a=atoms[edge.a],b=atoms[edge.b],distance=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);return distance>.001?bondDistance({s:a.symbol},{s:b.symbol})/distance:null}).filter(Number.isFinite).sort((a,b)=>a-b);
-  const fitScale=ratios.length?THREE.MathUtils.clamp(ratios[Math.floor(ratios.length/2)]*1.22,1.25,2.05):1.5;
+  const fitScale=ratios.length?ratios[Math.floor(ratios.length/2)]:1;
   return {atoms:atoms.map(a=>({...a,x:(a.x-center.x)*fitScale,y:(a.y-center.y)*fitScale,z:(a.z-center.z)*fitScale})),edges,charges,fitScale};
  }
  async function importPubChem(){
