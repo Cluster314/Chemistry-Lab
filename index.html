@@ -137,7 +137,7 @@ const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-4,7,9);worl
 const fill=new THREE.PointLight(0x4c9dff,30,30);fill.position.set(5,-3,6);world.add(fill);
 const floorGrid=new THREE.GridHelper(2000,2000,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
 const atomGroup=new THREE.Group();world.add(atomGroup);
-let atoms=[],bonds=[],selected=null,groupSelected=false,ionicMode=false,transferFrom=null,pendingBondSource=null,nextId=1,drag=null,rotating=null,hovered=null;
+let atoms=[],bonds=[],selected=null,groupSelected=false,ionicMode=false,transferFrom=null,pendingBondSource=null,nextId=1,drag=null,rotating=null,hovered=null,resonanceCursor=0;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
 let viewX=0,viewY=0;
@@ -698,7 +698,8 @@ function findResonanceShifts(list){
 function shiftResonance(list){
  const moves=findResonanceShifts(list);
  if(!moves.length)return notify('No simple adjacent single/double-bond shift found');
- const move=moves[0],oldFirst=move.first.order,oldSecond=move.second.order;
+ const move=moves[resonanceCursor%moves.length],oldFirst=move.first.order,oldSecond=move.second.order;
+ resonanceCursor=(resonanceCursor+1)%moves.length;
  if(oldFirst===1&&oldSecond===1){
   // Start from the neutral single-bond skeleton and create one resonance contributor.
   move.first.order=2;
@@ -707,18 +708,22 @@ function shiftResonance(list){
   move.second.order=oldFirst;
  }
  [move.first,move.second].forEach(b=>{rebuildBondVisual(b);updateBond(b)});
- // Show formal-charge markers for the familiar three-oxygen ozone resonance contributors.
- list.forEach(a=>{a.resonanceCharge=null;updateChargeBadge(a)});
+ // Recalculate resonance charges for every supported group in the molecule,
+ // so shifting one group does not erase the other groups' contributors.
+ list.forEach(a=>{a.resonanceCharge=null});
  const oxygenChain=list.length===3&&list.every(a=>a.s==='O')&&move.middle.s==='O';
- const nitroGroup=move.middle.s==='N'&&move.outerA.s==='O'&&move.outerB.s==='O'&&move.middle.bonded.length>=3&&move.outerA.bonded.length===1&&move.outerB.bonded.length===1;
  if(oxygenChain){
   move.middle.resonanceCharge=1;
   [move.first,move.second].forEach(b=>{if(b.order===1)(b.a===move.middle?b.b:b.a).resonanceCharge=-1});
  }
- if(nitroGroup){
-  move.middle.resonanceCharge=1;
-  [move.first,move.second].forEach(b=>{const terminal=b.a===move.middle?b.b:b.a;terminal.resonanceCharge=b.order===1?-1:0});
- }
+ list.filter(a=>a.s==='N').forEach(n=>{
+  const noBonds=bonds.filter(b=>!b.ionic&&(b.a===n?b.b.s==='O':b.b===n&&b.a.s==='O'));
+  if(noBonds.length!==2||n.bonded.length<3||noBonds.some(b=>(b.a===n?b.b:b.a).bonded.length!==1))return;
+  if(noBonds.every(b=>b.order===1||b.order===2)&&noBonds.some(b=>b.order===1)&&noBonds.some(b=>b.order===2)){
+   n.resonanceCharge=1;
+   noBonds.forEach(b=>{(b.a===n?b.b:b.a).resonanceCharge=b.order===1?-1:0});
+  }
+ });
  list.forEach(updateChargeBadge);
  updateUI();
  notify('Resonance contributor shifted · formal charges recalculated');
