@@ -774,64 +774,73 @@ function chemistryAssessment(list){
  notes.push('Formal charges and lone pairs are rule-based estimates; radicals, resonance, orbital states, and unusual valences need a fuller electronic-structure model.');
  return notes;
 }
-function moleculeNameFor(list){
- if(!list.length)return 'Unknown molecule';
- const localBonds=bonds.filter(b=>list.includes(b.a)&&list.includes(b.b));
- const hint=list.find(a=>a.moleculeNameHint)?.moleculeNameHint;
- if(hint)return hint.charAt(0).toUpperCase()+hint.slice(1);
- const templates=[
-  {name:'Water',atoms:['O','H','H'],edges:[[0,1,1],[0,2,1]]},
-  {name:'Methane',atoms:['C','H','H','H','H'],edges:[[0,1,1],[0,2,1],[0,3,1],[0,4,1]]},
-  {name:'Carbon dioxide',atoms:['C','O','O'],edges:[[0,1,2],[0,2,2]]},
-  {name:'Ammonia',atoms:['N','H','H','H'],edges:[[0,1,1],[0,2,1],[0,3,1]]},
-  {name:'Hydrogen',atoms:['H','H'],edges:[[0,1,1]]},
-  {name:'Oxygen',atoms:['O','O'],edges:[[0,1,2]]},
-  {name:'Nitrogen',atoms:['N','N'],edges:[[0,1,3]]},
-  {name:'Hydrogen fluoride',atoms:['H','F'],edges:[[0,1,1]]},
-  {name:'Hydrogen chloride',atoms:['H','Cl'],edges:[[0,1,1]]},
-  {name:'Hydrogen peroxide',atoms:['O','O','H','H'],edges:[[0,1,1],[0,2,1],[1,3,1]]},
-  {name:'Ozone',atoms:['O','O','O'],edges:[[0,1,1],[1,2,1]]},
-  {name:'Methanol',atoms:['C','O','H','H','H','H'],edges:[[0,1,1],[1,2,1],[0,3,1],[0,4,1],[0,5,1]]},
-  {name:'Ethanol',atoms:['C','C','O','H','H','H','H','H','H'],edges:[[0,1,1],[1,2,1],[2,3,1],[0,4,1],[0,5,1],[0,6,1],[1,7,1],[1,8,1]]},
-  {name:'Sulfur hexafluoride',atoms:['S','F','F','F','F','F','F'],edges:[[0,1,1],[0,2,1],[0,3,1],[0,4,1],[0,5,1],[0,6,1]]},
-  {name:'Cubane',atoms:['C','C','C','C','C','C','C','C','H','H','H','H','H','H','H','H'],edges:[[0,1,1],[0,2,1],[0,4,1],[1,3,1],[1,5,1],[2,3,1],[2,6,1],[3,7,1],[4,5,1],[4,6,1],[5,7,1],[6,7,1],[0,8,1],[1,9,1],[2,10,1],[3,11,1],[4,12,1],[5,13,1],[6,14,1],[7,15,1]]}
- ];
- const atomKey=a=>a.s;
- for(const t of templates){
-  if(t.atoms.length!==list.length||t.edges.length!==localBonds.length)continue;
-  const actualAdj=list.map((a,i)=>list.map((b,j)=>localBonds.find(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a))?.order||0));
-  const templateAdj=t.atoms.map(()=>t.atoms.map(()=>0));
-  t.edges.forEach(([a,b,o])=>{templateAdj[a][b]=o;templateAdj[b][a]=o});
-  const actualDegree=list.map((a,i)=>actualAdj[i].filter(Boolean).length);
-  const templateDegree=t.atoms.map((a,i)=>templateAdj[i].filter(Boolean).length);
-  const candidates=t.atoms.map((symbol,i)=>list.map((a,j)=>j).filter(j=>atomKey(list[j])===symbol&&actualDegree[j]===templateDegree[i]&&actualAdj[j].filter(Boolean).sort().join(',')===templateAdj[i].filter(Boolean).sort().join(',')));
-  if(candidates.some(c=>!c.length))continue;
-  const order=t.atoms.map((_,i)=>i).sort((a,b)=>candidates[a].length-candidates[b].length);
-  const map=Array(t.atoms.length).fill(-1),used=new Set();
-  function match(depth){
-   if(depth===order.length)return true;
-   const ti=order[depth];
-   for(const aj of candidates[ti]){
-    if(used.has(aj))continue;
-    let valid=true;
-    for(let k=0;k<map.length;k++)if(map[k]!==-1&&templateAdj[ti][k]!==actualAdj[aj][map[k]]){valid=false;break}
-    if(!valid)continue;
-    map[ti]=aj;used.add(aj);
-    if(match(depth+1))return true;
-    used.delete(aj);map[ti]=-1;
-   }
-   return false;
-  }
-  if(match(0))return t.name;
+let moleculeNameCache=new Map(),moleculeNameTimer=null,moleculeNameRequest=0,lastMoleculeNameKey='';
+function moleculeStructureKey(list){
+ const members=[...list].sort((a,b)=>a.id-b.id),local=bonds.filter(b=>members.includes(b.a)&&members.includes(b.b));
+ return members.map(a=>a.id+':'+a.s+':'+(a.charge||0)).join('|')+';'+local.map(b=>{const x=Math.min(b.a.id,b.b.id),y=Math.max(b.a.id,b.b.id);return x+'-'+y+'-'+b.order+'-'+(b.ionic?1:0)}).sort().join('|');
+}
+function makeMoleculeSDF(list){
+ const members=[...list].sort((a,b)=>a.id-b.id),index=new Map(members.map((a,i)=>[a,i]));
+ const local=bonds.filter(b=>index.has(b.a)&&index.has(b.b));
+ if(!members.length||members.length>999||local.length>999)throw new Error('Structure is too large for this identifier');
+ if(local.some(b=>b.ionic))throw new Error('Ionic structures are not supported by this structure lookup yet');
+ const lines=['Chemistry Lab structure','  ChemistryLab','',''+String(members.length).padStart(3)+' '+String(local.length).padStart(3)+'  0  0  0  0            999 V2000'];
+ members.forEach(a=>lines.push((0).toFixed(4).padStart(10)+(0).toFixed(4).padStart(10)+(0).toFixed(4).padStart(10)+' '+a.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0'));
+ local.forEach(b=>{
+  const order=b.order===1.5?4:Math.round(b.order);
+  if(![1,2,3,4].includes(order))throw new Error('Unsupported bond order in structure');
+  lines.push(String(index.get(b.a)+1).padStart(3)+String(index.get(b.b)+1).padStart(3)+String(order).padStart(3)+'  0  0  0  0');
+ });
+ const charged=members.map((a,i)=>({i,charge:a.charge||0})).filter(x=>x.charge);
+ for(let i=0;i<charged.length;i+=8){
+  const batch=charged.slice(i,i+8);
+  lines.push('M  CHG'+String(batch.length).padStart(3)+batch.map(x=>String(x.i+1).padStart(4)+String(x.charge).padStart(4)).join(''));
  }
- return 'Unknown molecule';
+ lines.push('M  END','$$$$');
+ return lines.join('\n');
+}
+async function lookupMoleculeName(list,key){
+ if(moleculeNameCache.has(key))return moleculeNameCache.get(key);
+ const sdf=makeMoleculeSDF(list);
+ const body=new URLSearchParams({sdf});
+ const response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON?identity_type=same_connectivity',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+ if(!response.ok){
+  if(response.status===404){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
+  throw new Error('PubChem lookup failed ('+response.status+')');
+ }
+ const data=await response.json(),cid=data.IdentifierList?.CID?.[0];
+ if(!cid){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
+ const propResponse=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/property/IUPACName,Title/JSON');
+ if(!propResponse.ok)throw new Error('Could not retrieve the molecule name');
+ const props=await propResponse.json(),record=props.PropertyTable?.Properties?.[0];
+ const name=record?.IUPACName||record?.Title||'Known in PubChem (CID '+cid+')';
+ moleculeNameCache.set(key,name);
+ return name;
+}
+function scheduleMoleculeNameLookup(list){
+ const output=document.getElementById('moleculeName');
+ if(!list.length){output.textContent='Unknown molecule';lastMoleculeNameKey='';return}
+ const key=moleculeStructureKey(list);
+ if(key===lastMoleculeNameKey)return;
+ lastMoleculeNameKey=key;
+ const request=++moleculeNameRequest;
+ output.textContent=moleculeNameCache.get(key)||'Checking PubChem…';
+ clearTimeout(moleculeNameTimer);
+ moleculeNameTimer=setTimeout(async()=>{
+  try{
+   const name=await lookupMoleculeName(list,key);
+   if(request===moleculeNameRequest&&key===lastMoleculeNameKey)output.textContent=name;
+  }catch(error){
+   if(request===moleculeNameRequest&&key===lastMoleculeNameKey)output.textContent=error.message.includes('Ionic structures')?'Ionic structure lookup not supported yet':'Name lookup unavailable';
+  }
+ },650);
 }
 function updateUI(){
  document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
  const list=selected?connected(selected):[];
  const formulaGroup=selected?(selected.structureId!==null&&selected.structureId!==undefined?atoms.filter(a=>a.structureId===selected.structureId):(ionicMode?ionicGroup(selected):list)):[];
   document.getElementById('formula').textContent=selected?formula(formulaGroup,ionicMode&&!!selected.charge):'—';
- document.getElementById('moleculeName').textContent=selected?moleculeNameFor(formulaGroup):'Unknown molecule';
+ scheduleMoleculeNameLookup(formulaGroup);
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
  const selectedLabel=document.getElementById('selectedAtom'),stats=document.getElementById('atomStats'),neighborBox=document.getElementById('neighbors'),v=document.getElementById('valid');
@@ -1010,7 +1019,7 @@ async function importFromPubChem(){
   const made=parsed.atoms.map(a=>{
    const atom=addAtom(a.symbol,(a.x-cx)*scale,(a.y-cy)*scale,(a.z-cz)*scale);
    atom.structureId=structureId;
-   atom.moleculeNameHint=query;
+   
    if(a.charge)setIonCharge(atom,a.charge);
    return atom;
   });
