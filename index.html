@@ -338,7 +338,7 @@ function bondValence(a){return bonds.filter(x=>!x.ionic&&(x.a===a||x.b===a)).red
 function atomRadius(a){return def(a.s).r}
 const NOODLE_LENGTH=.48;
 const CHEMISTRY={H:{capacity:1},B:{capacity:3},C:{capacity:4},N:{capacity:3},O:{capacity:2},F:{capacity:1},Al:{capacity:3},P:{capacity:5},S:{capacity:6},Cl:{capacity:1},Br:{capacity:1},Na:{capacity:1},Mg:{capacity:2},Li:{capacity:1},K:{capacity:1},Ca:{capacity:2},Si:{capacity:4},He:{capacity:0},Ne:{capacity:0},Ar:{capacity:0},Kr:{capacity:0}};
-function bondCapacity(a){return CHEMISTRY[a.s]?.capacity??def(a.s).v}
+function bondCapacity(a){if(a.s==='N'&&a.bonded.length>=3&&a.bonded.filter(x=>x.s==='O').length>=2)return 4;return CHEMISTRY[a.s]?.capacity??def(a.s).v}
 function canExtendPiSystem(a,order=1,other=null){
  if(order!==1||a.s!=='O'||other?.s!=='O'||bondValence(a)!==bondCapacity(a))return false;
  const component=connected(a),oxygenCount=component.filter(x=>x.s==='O').length;
@@ -392,9 +392,6 @@ function refreshOzoneCharges(start){
 }
 function addBond(a,b,order=1,force=false,constrain=true){
  if(a===b)return false;
- // A terminal nitrogen joined by only one N–O single bond is not a supported closed-shell structure.
- const newNOBond=(a.s==='N'&&b.s==='O'&&bondValence(a)===0&&order===1)||(b.s==='N'&&a.s==='O'&&bondValence(b)===0&&order===1);
- if(!force&&newNOBond){notify('Nitrogen needs additional bonding; a lone N–O single bond is not supported. Build nitrogen’s other bonds first.');return false;}
  const existing=bonds.find(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a));
  if(existing){
   if(order<=existing.order)return false;
@@ -688,13 +685,12 @@ function findResonanceShifts(list){
   else if(first.b===second.b){middle=first.b;outerA=first.a;outerB=second.a}
   if(!middle||outerA===outerB)continue;
   if(![outerA,middle,outerB].every(a=>['B','C','N','O','P','S'].includes(a.s)))continue;
-  // Two single bonds are not automatically a resonance system.
-  // Only allow this starting form for the O–O–O skeleton (ozone);
-  // otherwise ordinary molecules such as sucrose could be changed into
-  // impossible structures by arbitrarily turning one sigma bond into a pi bond.
-  if(first.order===1&&second.order===1&&
-     !(outerA.s==='O'&&middle.s==='O'&&outerB.s==='O'&&
-       middle.bonded.length===2&&outerA.bonded.length===1&&outerB.bonded.length===1))continue;
+    // Two single bonds are starting resonance forms only for recognized
+  // three-center oxygen chains or nitrogen centers with two terminal oxygens.
+  const oxygenChain=outerA.s==='O'&&middle.s==='O'&&outerB.s==='O'&&middle.bonded.length===2&&outerA.bonded.length===1&&outerB.bonded.length===1;
+  const nitroCenter=middle.s==='N'&&outerA.s==='O'&&outerB.s==='O'&&middle.bonded.length>=3&&outerA.bonded.length===1&&outerB.bonded.length===1;
+  if(first.order===1&&second.order===1&&!(oxygenChain||nitroCenter))continue;
+  if(middle.s==='N'&&!nitroCenter)continue;
   moves.push({first,second,middle,outerA,outerB});
  }
  return moves;
@@ -714,12 +710,16 @@ function shiftResonance(list){
  // Show formal-charge markers for the familiar three-oxygen ozone resonance contributors.
  list.forEach(a=>{a.resonanceCharge=null;updateChargeBadge(a)});
  const oxygenChain=list.length===3&&list.every(a=>a.s==='O')&&move.middle.s==='O';
+ const nitroGroup=move.middle.s==='N'&&move.outerA.s==='O'&&move.outerB.s==='O'&&move.middle.bonded.length>=3&&move.outerA.bonded.length===1&&move.outerB.bonded.length===1;
  if(oxygenChain){
   move.middle.resonanceCharge=1;
-  const singlyBondedTerminal=move.first.order===1? (move.first.a===move.middle?move.first.b:move.first.a):(move.second.a===move.middle?move.second.b:move.second.a);
-  singlyBondedTerminal.resonanceCharge=-1;
-  list.forEach(updateChargeBadge);
+  [move.first,move.second].forEach(b=>{if(b.order===1)(b.a===move.middle?b.b:b.a).resonanceCharge=-1});
  }
+ if(nitroGroup){
+  move.middle.resonanceCharge=1;
+  [move.first,move.second].forEach(b=>{const terminal=b.a===move.middle?b.b:b.a;terminal.resonanceCharge=b.order===1?-1:0});
+ }
+ list.forEach(updateChargeBadge);
  updateUI();
  notify('Resonance contributor shifted · formal charges recalculated');
 }
