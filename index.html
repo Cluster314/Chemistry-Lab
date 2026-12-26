@@ -28,7 +28,7 @@ main{height:calc(100vh - 62px);display:grid;grid-template-columns:245px minmax(0
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
 button{border:1px solid var(--line);background:#1a2638;color:var(--text);border-radius:8px;padding:8px 11px;font:600 12px inherit;cursor:pointer}
 button:hover{border-color:var(--accent)}
-.import-input{width:190px;max-width:100%;border:1px solid var(--line);background:#111d2d;color:var(--text);border-radius:8px;padding:8px 10px;font:inherit;font-size:12px;outline:none}.import-input:focus{border-color:var(--accent)}.import-input::placeholder{color:var(--muted)}
+.import-search{position:relative;width:220px;max-width:100%}.import-input{width:100%;border:1px solid var(--line);background:#111d2d;color:var(--text);border-radius:8px;padding:8px 10px;font:inherit;font-size:12px;outline:none}.import-input:focus{border-color:var(--accent)}.import-input::placeholder{color:var(--muted)}.import-suggestions{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:20;max-height:240px;overflow:auto;padding:5px;background:#111b2b;border:1px solid #344761;border-radius:10px;box-shadow:0 12px 30px #0009}.import-suggestion{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:7px;font:inherit;font-size:12px}.import-suggestion:hover,.import-suggestion:focus{background:#1b3545;border-color:var(--accent);outline:none}.import-suggestion small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
 button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
 #scene{flex:1;min-height:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative;background:radial-gradient(ellipse at 50% 45%,#1b2a3c 0%,#0d1522 68%,#090f19 100%)}
 #view{width:100%;height:100%;display:block;touch-action:none}
@@ -74,7 +74,10 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
   <button id="reset">Clear workspace</button>
   <button id="water">Add water</button>
   <button id="methane">Add methane</button>
-  <input id="importName" class="import-input" type="text" maxlength="120" placeholder="Search a compound…" aria-label="Compound name to import">
+  <div class="import-search">
+   <input id="importName" class="import-input" type="text" maxlength="120" placeholder="Search common compounds…" aria-label="Compound name to import" autocomplete="off" aria-autocomplete="list" aria-controls="importSuggestions">
+   <div id="importSuggestions" class="import-suggestions" role="listbox" hidden></div>
+  </div>
   <button id="importButton">Import 3D</button>
   <span class="muted" id="count">0 atoms · 0 bonds</span>
  </div>
@@ -929,7 +932,9 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   if(unsupported.length)throw new Error('Unsupported elements in this structure: '+unsupported.join(', ')+'.');
   if(edges.some(e=>e.a>=atoms.length||e.b>=atoms.length))throw new Error('The structure contains an invalid bond record.');
   const center=atoms.reduce((p,a)=>({x:p.x+a.x/atoms.length,y:p.y+a.y/atoms.length,z:p.z+a.z/atoms.length}),{x:0,y:0,z:0});
-  return {atoms:atoms.map(a=>({...a,x:a.x-center.x,y:a.y-center.y,z:a.z-center.z})),edges,charges};
+  const ratios=edges.map(edge=>{const a=atoms[edge.a],b=atoms[edge.b],distance=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);return distance>.001?bondDistance({s:a.symbol},{s:b.symbol})/distance:null}).filter(Number.isFinite).sort((a,b)=>a-b);
+  const fitScale=ratios.length?THREE.MathUtils.clamp(ratios[Math.floor(ratios.length/2)],1.05,1.7):1.25;
+  return {atoms:atoms.map(a=>({...a,x:(a.x-center.x)*fitScale,y:(a.y-center.y)*fitScale,z:(a.z-center.z)*fitScale})),edges,charges,fitScale};
  }
  async function importPubChem(){
   const input=document.getElementById('importName'),button=document.getElementById('importButton'),query=input.value.trim();
@@ -948,11 +953,37 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
    data.charges.forEach((charge,index)=>{if(made[index]){made[index].charge=charge;made[index].electrons=def(made[index].s).z-charge;updateChargeBadge(made[index])}});
    data.edges.forEach(edge=>addBond(made[edge.a],made[edge.b],edge.order,true,false));
    made.forEach(a=>{a.vx=0;a.vy=0;a.vz=0});select(made[0]);bonds.forEach(updateBond);updateUI();
-   notify('Imported PubChem CID '+cid+' · '+made.length+' atoms · '+data.edges.length+' bonds');
+   notify('Imported PubChem CID '+cid+' · '+made.length+' atoms · '+data.edges.length+' bonds · scale '+data.fitScale.toFixed(2)+'×');
   }catch(error){notify(error.message||'Could not import this compound.')}
   finally{button.disabled=false;button.textContent='Import 3D'}
  }
- document.getElementById('importButton').onclick=importPubChem;
+   const importInput=document.getElementById('importName'),suggestionBox=document.getElementById('importSuggestions');
+  const commonCompoundSuggestions=[
+   ['Water','H₂O','Everyday molecule'],['Carbon dioxide','CO₂','Everyday molecule'],['Glucose','C₆H₁₂O₆','Sugar molecule'],['Sucrose','C₁₂H₂₂O₁₁','Table sugar'],['Citric acid','C₆H₈O₇','Found in citrus fruits'],['Sodium chloride','NaCl','Table salt'],['Calcium carbonate','CaCO₃','Chalk and limestone']
+  ];
+  function updateImportSuggestions(){
+   const query=importInput.value.trim().toLowerCase();
+   suggestionBox.replaceChildren();
+   if(query.length<1){suggestionBox.hidden=true;return}
+   const matches=commonCompoundSuggestions.filter(item=>(item[0]+' '+item[1]).toLowerCase().includes(query)).slice(0,7);
+   if(!matches.length){suggestionBox.hidden=true;return}
+   matches.forEach(([name,formula,description])=>{
+    const option=document.createElement('button');option.type='button';option.className='import-suggestion';option.setAttribute('role','option');
+    const title=document.createElement('strong');title.textContent=name;
+    const detail=document.createElement('small');detail.textContent=formula+' · '+description;
+    option.append(title,detail);
+    option.addEventListener('click',()=>{importInput.value=name;suggestionBox.hidden=true;importInput.focus()});
+    suggestionBox.append(option);
+   });
+   suggestionBox.hidden=false;
+  }
+  importInput.addEventListener('input',updateImportSuggestions);
+  importInput.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){suggestionBox.hidden=true;return}
+   if(event.key==='Enter'){if(!suggestionBox.hidden){const first=suggestionBox.querySelector('button');if(first){event.preventDefault();first.click();return}}importPubChem()}
+  });
+  document.addEventListener('click',event=>{if(!event.target.closest('.import-search'))suggestionBox.hidden=true});
+  document.getElementById('importButton').onclick=importPubChem;
  document.getElementById('importName').addEventListener('keydown',event=>{if(event.key==='Enter')importPubChem()});
 
 
