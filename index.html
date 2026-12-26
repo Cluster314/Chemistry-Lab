@@ -912,13 +912,13 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
    const bondStart=lines.findIndex((line,i)=>i>counts&&line.includes('M  V30 BEGIN BOND'));
    if(atomStart<0||bondStart<0)throw new Error('The 3D structure is missing atom or bond data.');
    for(let i=atomStart+1;i<lines.length&&!lines[i].includes('M  V30 END ATOM');i++){
-    const p=lines[i].trim().split(/\s+/);if(p[2]!=='V30')continue;
-    const symbol=p[4],x=Number(p[5]),y=Number(p[6]),z=Number(p[7]);if(!symbol||![x,y,z].every(Number.isFinite))continue;
-    const index=Number(p[3])-1;atoms[index]={symbol,x,y,z};const charge=p.find(v=>v.startsWith('CHG='));if(charge)charges.set(index,Number(charge.slice(4)));
+    const p=lines[i].trim().split(/\s+/);if(p[1]!=='V30')continue;
+    const symbol=p[3],x=Number(p[4]),y=Number(p[5]),z=Number(p[6]);if(!symbol||![x,y,z].every(Number.isFinite))continue;
+    const index=Number(p[2])-1;atoms[index]={symbol,x,y,z};const charge=p.find(v=>v.startsWith('CHG='));if(charge)charges.set(index,Number(charge.slice(4)));
    }
    for(let i=bondStart+1;i<lines.length&&!lines[i].includes('M  V30 END BOND');i++){
-    const p=lines[i].trim().split(/\s+/);if(p[2]!=='V30')continue;
-    const order=Number(p[4]),a=Number(p[5])-1,b=Number(p[6])-1;
+    const p=lines[i].trim().split(/\s+/);if(p[1]!=='V30')continue;
+    const order=Number(p[3]),a=Number(p[4])-1,b=Number(p[5])-1;
     if(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a!==b)edges.push({a,b,order:order===4?1.5:Math.max(1,Math.min(3,order))});
    }
    if(!atoms.length||atoms.some(a=>!a))throw new Error('Some atom records could not be read.');
