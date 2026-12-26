@@ -796,7 +796,17 @@ function makeMoleculeSDF(list){
   const batch=charged.slice(i,i+8);
   lines.push('M  CHG'+String(batch.length).padStart(3)+batch.map(x=>String(x.i+1).padStart(4)+String(x.charge).padStart(4)).join(''));
  }
- lines.push('M  END','$$$$');
+ const radicals=members.map((a,i)=>{
+  const used=local.filter(b=>b.a===a||b.b===a).reduce((sum,b)=>sum+b.order,0);
+  const valence=({H:1,B:3,C:4,N:5,O:6,F:7,Al:3,P:5,S:6,Cl:7,Br:7,Li:1,Na:1,K:1,Mg:2,Ca:2,Si:4})[a.s];
+  const remaining=valence-used;
+  return {i,count:Math.max(0,Math.floor(remaining))};
+ }).filter(x=>x.count%2===1&&x.count>0);
+ for(let i=0;i<radicals.length;i+=8){
+  const batch=radicals.slice(i,i+8);
+  lines.push('M  RAD'+String(batch.length).padStart(3)+batch.map(x=>String(x.i+1).padStart(4)+String(2).padStart(4)).join(''));
+ }
+ lines.push('M  END','$$');
  return lines.join('\n');
 }
 function compositionalMoleculeName(list){
