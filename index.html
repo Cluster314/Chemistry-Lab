@@ -947,9 +947,15 @@ async function importFromPubChem(){
  if(!query)return notify('Enter a molecule name first');
  const btn=document.getElementById('lookup');btn.disabled=true;btn.textContent='Looking up…';
  try{
+  const safe2DFallbackNames=new Set(['water','h2o','glucose','d-glucose','beta-d-glucose','sucrose','table sugar','citric acid']);
+  const normalizedQuery=query.toLowerCase().replace(/[‐‑‒–—]/g,'-').replace(/\\s+/g,' ').trim();
   const url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/SDF?record_type=3d';
-  const response=await fetch(url);
-  if(!response.ok)throw new Error(response.status===404?'No matching 3D structure found':'PubChem request failed ('+response.status+')');
+  let response=await fetch(url),used2DFallback=false;
+  if(!response.ok&&safe2DFallbackNames.has(normalizedQuery)){
+   response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/SDF');
+   used2DFallback=response.ok;
+  }
+  if(!response.ok)throw new Error(response.status===404?'No 3D structure is available for this molecule. 2D fallback is currently enabled only for selected safe educational examples.':'PubChem request failed ('+response.status+')');
   const parsed=parsePubChemSDF(await response.text());
   const scale=1.45,xs=parsed.atoms.map(a=>a.x),ys=parsed.atoms.map(a=>a.y),zs=parsed.atoms.map(a=>a.z);
   const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
@@ -980,7 +986,7 @@ async function importFromPubChem(){
   settleImportedIonsImmediately();
   select(made[0]);updateUI();
   const chargeCount=parsed.atoms.filter(a=>a.charge!==0).length;
-  notify('Imported '+query+' · '+made.length+' atoms · '+covalentCount+' covalent bonds · '+ionicCount+' ionic connections · '+chargeCount+' charged atoms');
+  notify('Imported '+query+(used2DFallback?' (2D layout)':'')+' · '+made.length+' atoms · '+covalentCount+' covalent bonds · '+ionicCount+' ionic connections · '+chargeCount+' charged atoms');
  }catch(err){notify(err.message||'Could not import molecule')}
  finally{btn.disabled=false;btn.textContent='Import from PubChem'}
 }
