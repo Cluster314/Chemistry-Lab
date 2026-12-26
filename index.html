@@ -553,7 +553,7 @@ function tryAutoBond(a){
   if(addBond(a,c.b,order)){solveBondConstraints();notify(`${a.s} + ${c.b.s}: bond formed`);}
  }
 }
-function isCommonPair(a,b){const pairs=['H-H','H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','P-O','P-H'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
+function isCommonPair(a,b){const pairs=['H-H','H-C','H-N','H-O','H-F','H-P','H-S','H-Cl','C-C','C-N','C-O','C-F','C-S','C-Cl','N-N','N-O','N-H','O-H','O-C','O-O','O-S','S-H','S-F','P-O','P-H'];return pairs.includes(a+'-'+b)||pairs.includes(b+'-'+a)}
 function select(a){selected=a;groupSelected=false;atoms.forEach(x=>{if(x.ring)x.ring.visible=x===a});updateUI()}
 function flashTarget(a){
  if(!a||!a.group)return;
