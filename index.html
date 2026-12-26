@@ -73,8 +73,6 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
   <button id="reset">Clear workspace</button>
   <button id="water">Add water</button>
   <button id="methane">Add methane</button>
-  <input id="moleculeSearch" placeholder="Find molecule (e.g. oxygen, hydrogen peroxide)" style="min-width:210px;flex:1;background:#101a29;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text);font:inherit">
-  <button id="lookup">Import from PubChem</button>
   <span class="muted" id="count">0 atoms · 0 bonds</span>
  </div>
  <div id="scene">
@@ -882,116 +880,8 @@ document.getElementById('separate').onclick=()=>{if(!selected)return;const list=
 function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z));const firstBond=bonds.length;edges.forEach(([i,j,o=1])=>addBond(made[i],made[j],o,true,false));bonds.slice(firstBond).forEach(b=>b.constrain=true);solveBondConstraints();select(made[0]);updateUI()}
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
-function isIonicSDFConnection(a,b){
- // Oppositely charged, unlike atoms are rendered as ionic connections.
- // Same-element charge-separated bonds (such as O–O resonance structures)
- // remain visible as covalent bonds.
- return !!(a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge)&&a.symbol!==b.symbol);
-}
-function removeImportedIonicNoodle(bond){
- if(!bond)return false;
- bond.visualHidden=false;
- rebuildBondVisual(bond);
- return true;
-}
-function parsePubChemSDF(sdf){
- const lines=sdf.replace(/\r/g,'').split('\n');
- const countsIndex=lines.findIndex(line=>/V2000|V3000/.test(line));
- if(countsIndex<0)throw new Error('PubChem returned an unsupported SDF format');
- if(/V3000/.test(lines[countsIndex]))throw new Error('This importer currently supports PubChem V2000 records; V3000 support is not available yet');
- const counts=lines[countsIndex];
- const atomCount=Number(counts.slice(0,3).trim()),bondCount=Number(counts.slice(3,6).trim());
- if(!Number.isInteger(atomCount)||!Number.isInteger(bondCount)||atomCount<1||atomCount>250||bondCount<0)throw new Error('PubChem returned invalid atom or bond counts');
- const atoms=[];
- for(let i=0;i<atomCount;i++){
-  const line=lines[countsIndex+1+i];
-  if(!line||line.length<34)throw new Error('The SDF atom block is incomplete');
-  const symbol=line.slice(31,34).trim();
-  const x=Number(line.slice(0,10)),y=Number(line.slice(10,20)),z=Number(line.slice(20,30));
-  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!symbol)throw new Error('PubChem returned an invalid atom record');
-  if(!def(symbol))throw new Error('This prototype does not have '+symbol+' in its element palette yet');
-  const chargeCode=Number(line.slice(36,39).trim())||0;
-  const chargeByCode={1:3,2:2,3:1,5:-1,6:-2,7:-3};
-  atoms.push({symbol,x,y,z,charge:chargeByCode[chargeCode]??0,sourceIndex:i});
- }
- const bonds=[];
- for(let i=0;i<bondCount;i++){
-  const line=lines[countsIndex+1+atomCount+i];
-  if(!line||line.length<9)throw new Error('The SDF bond block is incomplete');
-  const a=Number(line.slice(0,3))-1,b=Number(line.slice(3,6))-1,type=Number(line.slice(6,9));
-  if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>=atomCount||b>=atomCount||a===b)throw new Error('PubChem returned an invalid bond connection');
-  const orderByType={1:1,2:2,3:3,4:1.5,5:1,6:1,7:1,8:1};
-  if(!(type in orderByType))throw new Error('This SDF contains an unsupported bond type: '+type);
-  bonds.push({a,b,order:orderByType[type],sourceType:type,stereo:type>=5?type:0});
- }
- const charges=new Map();
- for(let i=countsIndex+1+atomCount+bondCount;i<lines.length;i++){
-  const line=lines[i];
-  if(/^M  CHG\s/.test(line)){
-   const parts=line.trim().split(/\s+/),pairCount=Number(parts[2]);
-   if(!Number.isInteger(pairCount)||parts.length<3+pairCount*2)throw new Error('PubChem returned an invalid formal-charge record');
-   for(let j=0;j<pairCount;j++){
-    const atomIndex=Number(parts[3+j*2])-1,charge=Number(parts[4+j*2]);
-    if(!Number.isInteger(atomIndex)||atomIndex<0||atomIndex>=atomCount||!Number.isInteger(charge))throw new Error('PubChem returned an invalid atom charge');
-    charges.set(atomIndex,charge);
-   }
-  }
-  if(line.trim()==='M  END'||line.trim()==='$$$$')break;
- }
- charges.forEach((charge,index)=>{atoms[index].charge=charge});
- return {atoms,bonds};
-}
-let nextStructureId=1;
-async function importFromPubChem(){
- const input=document.getElementById('moleculeSearch'),query=input.value.trim();
- if(!query)return notify('Enter a molecule name first');
- const btn=document.getElementById('lookup');btn.disabled=true;btn.textContent='Looking up…';
- try{
-  const safe2DFallbackNames=new Set(['water','h2o','glucose','d-glucose','beta-d-glucose','sucrose','table sugar','citric acid']);
-  const normalizedQuery=query.toLowerCase().replace(/[‐‑‒–—]/g,'-').replace(/\\s+/g,' ').trim();
-  const url='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/SDF?record_type=3d';
-  let response=await fetch(url),used2DFallback=false;
-  if(!response.ok&&safe2DFallbackNames.has(normalizedQuery)){
-   response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(query)+'/SDF');
-   used2DFallback=response.ok;
-  }
-  if(!response.ok)throw new Error(response.status===404?'No 3D structure is available for this molecule. 2D fallback is currently enabled only for selected safe educational examples.':'PubChem request failed ('+response.status+')');
-  const parsed=parsePubChemSDF(await response.text());
-  const scale=1.45,xs=parsed.atoms.map(a=>a.x),ys=parsed.atoms.map(a=>a.y),zs=parsed.atoms.map(a=>a.z);
-  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
-  const structureId=nextStructureId++;
-  document.getElementById('reset').click();
-  const made=parsed.atoms.map(a=>{
-   const atom=addAtom(a.symbol,(a.x-cx)*scale,(a.y-cy)*scale,(a.z-cz)*scale);
-   atom.structureId=structureId;
-   
-   if(a.charge)setIonCharge(atom,a.charge);
-   return atom;
-  });
-  let covalentCount=0,ionicCount=0;
-  const importedBonds=[];
-  parsed.bonds.forEach(sourceBond=>{
-   const created=addBond(made[sourceBond.a],made[sourceBond.b],sourceBond.order,true,false);
-   if(created){const bond=bonds[bonds.length-1];bond.sourceType=sourceBond.sourceType;bond.stereo=sourceBond.stereo;bond.source='PubChem SDF';importedBonds.push({bond,sourceBond})}
-  });
-  importedBonds.forEach(({bond,sourceBond})=>{
-   const atomA=parsed.atoms[sourceBond.a],atomB=parsed.atoms[sourceBond.b];
-   if(isIonicSDFConnection(atomA,atomB)){
-    bond.ionic=true;
-    bond.a.bonded=bond.a.bonded.filter(atom=>atom!==bond.b);
-    bond.b.bonded=bond.b.bonded.filter(atom=>atom!==bond.a);
-    if(removeImportedIonicNoodle(bond))ionicCount++;
-   }else covalentCount++;
-  });
-  settleImportedIonsImmediately();
-  select(made[0]);updateUI();
-  const chargeCount=parsed.atoms.filter(a=>a.charge!==0).length;
-  notify('Imported '+query+(used2DFallback?' (2D layout)':'')+' · '+made.length+' atoms · '+covalentCount+' covalent bonds · '+ionicCount+' ionic connections · '+chargeCount+' charged atoms');
- }catch(err){notify(err.message||'Could not import molecule')}
- finally{btn.disabled=false;btn.textContent='Import from PubChem'}
-}
 document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonance(connected(selected))};
-document.getElementById('lookup').onclick=importFromPubChem;document.getElementById('moleculeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')importFromPubChem()});
+
 function animate(){requestAnimationFrame(animate);applyIonicForces();settleImportedIonsImmediately();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
