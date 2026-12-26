@@ -367,8 +367,8 @@ function rebuildBondVisual(b){
  const rodCount=Math.max(1,Math.min(3,Math.ceil(b.order)));
  for(let i=0;i<rodCount;i++){
   const rod=new THREE.Group();
-  const first=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,1,16),new THREE.MeshStandardMaterial({color:def(b.a.s).c,metalness:.12,roughness:.38}));
-  const second=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,1,16),new THREE.MeshStandardMaterial({color:def(b.b.s).c,metalness:.12,roughness:.38}));
+  const first=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1,16),new THREE.MeshStandardMaterial({color:def(b.a.s).c,metalness:.12,roughness:.38}));
+  const second=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1,16),new THREE.MeshStandardMaterial({color:def(b.b.s).c,metalness:.12,roughness:.38}));
   rod.add(first,second);line.add(rod);
  }
  b.line=line;atomGroup.add(line);updateBond(b);
