@@ -828,10 +828,20 @@ async function lookupMoleculeName(list,key){
  }
  const data=await response.json(),cid=data.IdentifierList?.CID?.[0];
  if(!cid){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
- const propResponse=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/property/IUPACName,Title/JSON');
+ const base='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/';
+ const [propResponse,synResponse]=await Promise.all([
+  fetch(base+'property/Title,IUPACName/JSON'),
+  fetch(base+'synonyms/JSON')
+ ]);
  if(!propResponse.ok)throw new Error('Could not retrieve the molecule name');
  const props=await propResponse.json(),record=props.PropertyTable?.Properties?.[0];
- const name=compositionalMoleculeName(list)||record?.IUPACName||record?.Title||'Known in PubChem (CID '+cid+')';
+ let synonyms=[];
+ if(synResponse.ok){
+  const synonymData=await synResponse.json();
+  synonyms=synonymData.InformationList?.Information?.[0]?.Synonym||[];
+ }
+ const usefulSynonym=synonyms.find(name=>typeof name==='string'&&/[A-Za-z]/.test(name)&&!/^\d{2,}[-/\d]*$/.test(name)&&name.length<100);
+ const name=record?.Title||usefulSynonym||record?.IUPACName||'Known in PubChem (CID '+cid+')';
  moleculeNameCache.set(key,name);
  return name;
 }
