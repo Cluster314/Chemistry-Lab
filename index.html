@@ -785,7 +785,11 @@ function makeMoleculeSDF(list){
  if(!members.length||members.length>999||local.length>999)throw new Error('Structure is too large for this identifier');
  if(local.some(b=>b.ionic))throw new Error('Ionic structures are not supported by this structure lookup yet');
  const lines=['Chemistry Lab structure','  ChemistryLab','',''+String(members.length).padStart(3)+String(local.length).padStart(3)+'  0  0  0  0            999 V2000'];
- members.forEach(a=>lines.push((0).toFixed(4).padStart(10)+(0).toFixed(4).padStart(10)+(0).toFixed(4).padStart(10)+' '+a.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0'));
+ members.forEach(a=>{
+  const p=a.group?.position||{x:a.x||0,y:a.y||0,z:a.z||0};
+  const coordinate=value=>(Number.isFinite(value)?value:0).toFixed(4).padStart(10);
+  lines.push(coordinate(p.x)+coordinate(p.y)+coordinate(p.z)+' '+a.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0');
+ });
  local.forEach(b=>{
   const order=b.order===1.5?4:Math.round(b.order);
   if(![1,2,3,4].includes(order))throw new Error('Unsupported bond order in structure');
@@ -875,7 +879,7 @@ async function lookupMoleculeName(list,key){
   const synonymData=await synResponse.json();
   synonyms=synonymData.InformationList?.Information?.[0]?.Synonym||[];
  }
- const genericNames=new Set(['hexose','pentose','triose','tetrose','heptose','octose','nonose','decose','monosaccharide','disaccharide','polysaccharide','alcohol','ether','ketone','aldehyde','carboxylic acid']);
+ const genericNames=new Set(['hexose','pentose','triose','tetrose','heptose','octose','nonose','decose','hexopyranose','hexofuranose','pentopyranose','pentofuranose','monosaccharide','disaccharide','polysaccharide','aldose','ketose','alcohol','ether','ketone','aldehyde','carboxylic acid']);
  const isSpecificName=name=>typeof name==='string'&&/[A-Za-z]/.test(name)&&name.length<100&&!genericNames.has(name.trim().toLowerCase())&&!/^\d{2,}[-/\d]*$/.test(name);
  const usefulSynonym=synonyms.find(isSpecificName);
  const title=isSpecificName(record?.Title)?record.Title:null;
