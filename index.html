@@ -830,11 +830,25 @@ async function lookupMoleculeName(list,key){
  if(!cid){moleculeNameCache.set(key,'No known match in PubChem');return 'No known match in PubChem'}
  const base='https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/';
  const [propResponse,synResponse]=await Promise.all([
-  fetch(base+'property/Title,IUPACName/JSON'),
+  fetch(base+'property/Title,IUPACName,MolecularFormula/JSON'),
   fetch(base+'synonyms/JSON')
  ]);
  if(!propResponse.ok)throw new Error('Could not retrieve the molecule name');
  const props=await propResponse.json(),record=props.PropertyTable?.Properties?.[0];
+ const expectedCounts={};
+ list.forEach(atom=>expectedCounts[atom.s]=(expectedCounts[atom.s]||0)+1);
+ const returnedCounts={};
+ (record?.MolecularFormula||'').match(/[A-Z][a-z]?\\d*/g)?.forEach(part=>{
+  const match=part.match(/^([A-Z][a-z]?)(\\d*)$/);
+  if(match)returnedCounts[match[1]]=Number(match[2]||1);
+ });
+ const sameFormula=Object.keys(expectedCounts).length===Object.keys(returnedCounts).length&&
+  Object.keys(expectedCounts).every(symbol=>expectedCounts[symbol]===returnedCounts[symbol]);
+ if(!sameFormula){
+  const message='No exact structure match in PubChem';
+  moleculeNameCache.set(key,message);
+  return message;
+ }
  let synonyms=[];
  if(synResponse.ok){
   const synonymData=await synResponse.json();
