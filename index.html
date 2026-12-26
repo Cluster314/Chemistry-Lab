@@ -803,11 +803,10 @@ function makeMoleculeSDF(list){
  const local=bonds.filter(b=>index.has(b.a)&&index.has(b.b));
  if(!members.length||members.length>999||local.length>999)throw new Error('Structure is too large for this identifier');
  if(local.some(b=>b.ionic))throw new Error('Ionic structures are not supported by this structure lookup yet');
- const lines=['Chemistry Lab structure','  ChemistryLab','',''+String(members.length).padStart(3)+String(local.length).padStart(3)+'  0  0  0  0            999 V2000'];
+ const lines=['Chemistry Lab structure','  ChemistryLab 3D','',''+String(members.length).padStart(3)+String(local.length).padStart(3)+'  0  0  0  0            999 V2000'];
  members.forEach(a=>{
-  const p=a.group?.position||{x:a.x||0,y:a.y||0,z:a.z||0};
   const coordinate=value=>(Number.isFinite(value)?value:0).toFixed(4).padStart(10);
-  lines.push(coordinate(p.x)+coordinate(p.y)+coordinate(p.z)+' '+a.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0');
+  lines.push(coordinate(a.x)+coordinate(a.y)+coordinate(a.z)+' '+a.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0');
  });
  local.forEach(b=>{
   const order=b.order===1.5?4:Math.round(b.order);
