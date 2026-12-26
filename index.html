@@ -933,7 +933,7 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   if(edges.some(e=>e.a>=atoms.length||e.b>=atoms.length))throw new Error('The structure contains an invalid bond record.');
   const center=atoms.reduce((p,a)=>({x:p.x+a.x/atoms.length,y:p.y+a.y/atoms.length,z:p.z+a.z/atoms.length}),{x:0,y:0,z:0});
   const ratios=edges.map(edge=>{const a=atoms[edge.a],b=atoms[edge.b],distance=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);return distance>.001?bondDistance({s:a.symbol},{s:b.symbol})/distance:null}).filter(Number.isFinite).sort((a,b)=>a-b);
-  const fitScale=ratios.length?THREE.MathUtils.clamp(ratios[Math.floor(ratios.length/2)],1.05,1.7):1.25;
+  const fitScale=ratios.length?THREE.MathUtils.clamp(ratios[Math.floor(ratios.length/2)]*1.22,1.25,2.05):1.5;
   return {atoms:atoms.map(a=>({...a,x:(a.x-center.x)*fitScale,y:(a.y-center.y)*fitScale,z:(a.z-center.z)*fitScale})),edges,charges,fitScale};
  }
  async function importPubChem(){
@@ -957,37 +957,57 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   }catch(error){notify(error.message||'Could not import this compound.')}
   finally{button.disabled=false;button.textContent='Import 3D'}
  }
-   const importInput=document.getElementById('importName'),suggestionBox=document.getElementById('importSuggestions');
-  const commonCompoundSuggestions=[
-   ['Water','H₂O','Everyday molecule'],['Carbon dioxide','CO₂','Everyday molecule'],['Glucose','C₆H₁₂O₆','Sugar molecule'],['Sucrose','C₁₂H₂₂O₁₁','Table sugar'],['Citric acid','C₆H₈O₇','Found in citrus fruits'],['Sodium chloride','NaCl','Table salt'],['Calcium carbonate','CaCO₃','Chalk and limestone']
-  ];
-  function updateImportSuggestions(){
-   const query=importInput.value.trim().toLowerCase();
+  const importInput=document.getElementById('importName'),suggestionBox=document.getElementById('importSuggestions');
+  let suggestionTimer=null,suggestionRequest=0;
+  function hideImportSuggestions(){suggestionBox.hidden=true;suggestionBox.replaceChildren()}
+  async function updateImportSuggestions(){
+   clearTimeout(suggestionTimer);
+   const query=importInput.value.trim();
+   const request=++suggestionRequest;
    suggestionBox.replaceChildren();
-   if(query.length<1){suggestionBox.hidden=true;return}
-   const matches=commonCompoundSuggestions.filter(item=>(item[0]+' '+item[1]).toLowerCase().includes(query)).slice(0,7);
-   if(!matches.length){suggestionBox.hidden=true;return}
-   matches.forEach(([name,formula,description])=>{
-    const option=document.createElement('button');option.type='button';option.className='import-suggestion';option.setAttribute('role','option');
-    const title=document.createElement('strong');title.textContent=name;
-    const detail=document.createElement('small');detail.textContent=formula+' · '+description;
-    option.append(title,detail);
-    option.addEventListener('click',()=>{importInput.value=name;suggestionBox.hidden=true;importInput.focus()});
-    suggestionBox.append(option);
-   });
-   suggestionBox.hidden=false;
+   if(query.length<2){hideImportSuggestions();return}
+   suggestionTimer=setTimeout(async()=>{
+    try{
+     const response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound/'+encodeURIComponent(query)+'/json?limit=6');
+     if(!response.ok)throw new Error('Suggestions unavailable');
+     const data=await response.json();
+     if(request!==suggestionRequest||importInput.value.trim()!==query)return;
+     const names=data?.dictionary_terms?.compound||[];
+     suggestionBox.replaceChildren();
+     names.slice(0,6).forEach(name=>{
+      const option=document.createElement('button');
+      option.type='button';option.className='import-suggestion';option.setAttribute('role','option');
+      option.textContent=name;
+      option.addEventListener('click',()=>{
+       importInput.value=name;
+       hideImportSuggestions();
+       importPubChem();
+      });
+      suggestionBox.append(option);
+     });
+     suggestionBox.hidden=names.length===0;
+    }catch(error){
+     if(request===suggestionRequest)hideImportSuggestions();
+    }
+   },250);
   }
   importInput.addEventListener('input',updateImportSuggestions);
   importInput.addEventListener('keydown',event=>{
-   if(event.key==='Escape'){suggestionBox.hidden=true;return}
-   if(event.key==='Enter'){if(!suggestionBox.hidden){const first=suggestionBox.querySelector('button');if(first){event.preventDefault();first.click();return}}importPubChem()}
+   if(event.key==='Escape'){hideImportSuggestions();return}
+   if(event.key==='Enter'){
+    if(!suggestionBox.hidden){
+     const first=suggestionBox.querySelector('button');
+     if(first){event.preventDefault();first.click();return}
+    }
+    event.preventDefault();
+    hideImportSuggestions();
+    importPubChem();
+   }
   });
-  document.addEventListener('click',event=>{if(!event.target.closest('.import-search'))suggestionBox.hidden=true});
-  document.getElementById('importButton').onclick=importPubChem;
- document.getElementById('importName').addEventListener('keydown',event=>{if(event.key==='Enter')importPubChem()});
-
-
-function animate(){requestAnimationFrame(animate);applyIonicForces();settleImportedIonsImmediately();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
+  document.addEventListener('click',event=>{if(!event.target.closest('.import-search'))hideImportSuggestions()});
+  document.getElementById('importButton').onclick=()=>{hideImportSuggestions();importPubChem()};
+  
+  function animate(){requestAnimationFrame(animate);applyIonicForces();settleImportedIonsImmediately();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
 </html>
