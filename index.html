@@ -651,14 +651,18 @@ function dropBondCircle(target,sourceId){
  if(nextOrder>3){notify('This bond is already triple');return}
  if(!hasBondCapacity(selected,1,target)||!hasBondCapacity(target,1,selected)){notify('One of these atoms has no bonding capacity left');return}
  if(!existing){
-  // Bring the entire target molecule to the correct bond distance.
-  // Translating its connected component preserves all of its imported bond lengths
-  // instead of stretching the new bond by pulling only the two selected atoms.
-  const targetGroup=connected(target);
-  const direction=chooseBondDirection(selected);
-  const position=new THREE.Vector3(selected.x,selected.y,selected.z||0).addScaledVector(direction,bondDistance(selected,target));
-  const shift=position.clone().sub(new THREE.Vector3(target.x,target.y,target.z||0));
-  targetGroup.forEach(atom=>{
+  // Use the geometry of whichever atom already has neighbors to choose the
+  // new bond direction. This keeps reconnects aligned with imported geometry,
+  // such as the linear O=C=O arrangement in carbon dioxide.
+  const selectedHasNeighbors=selected.bonded.length>0;
+  const center=selectedHasNeighbors?selected:target;
+  const movingGroup=connected(selectedHasNeighbors?target:selected);
+  const direction=chooseBondDirection(center);
+  const centerPosition=new THREE.Vector3(center.x,center.y,center.z||0);
+  const movingAtom=selectedHasNeighbors?target:selected;
+  const desiredPosition=centerPosition.addScaledVector(direction,bondDistance(selected,target));
+  const shift=desiredPosition.sub(new THREE.Vector3(movingAtom.x,movingAtom.y,movingAtom.z||0));
+  movingGroup.forEach(atom=>{
    atom.x+=shift.x;atom.y+=shift.y;atom.z=(atom.z||0)+shift.z;
    atom.group.position.set(atom.x,atom.y,atom.z);
   });
