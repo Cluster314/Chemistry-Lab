@@ -270,10 +270,10 @@ function applyIonicForces(){
   const min=atomRadius(a)+atomRadius(b)+(ionicPair?.12:NOODLE_LENGTH);
   const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
   if(isImportedPair)continue;
-  const electrostatic=a.charge&&b.charge?.6*a.charge*b.charge/(distance*distance+.3):0;
+  const electrostatic=a.charge&&b.charge?.09*a.charge*b.charge/(distance*distance+.8):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(distance*distance+.65):0;
-  const contactForce=distance<min?(min-distance)*.8:0;
+  const contactForce=distance<min?(min-distance)*.22:0;
   const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
   const force=new THREE.Vector3(dir.x*magnitude,dir.y*magnitude,dir.z*magnitude);
@@ -309,7 +309,7 @@ function applyIonicForces(){
    const perpendicular=new THREE.Vector3(-u.y,u.x,0);
    if(perpendicular.lengthSq()<.0001)perpendicular.set(0,1,0);
    perpendicular.normalize();
-   const push=perpendicular.multiplyScalar(.035*(-alignment-.15));
+   const push=perpendicular.multiplyScalar(.008*(-alignment-.15));
    const firstRoot=componentOf.get(first),secondRoot=componentOf.get(second);
    const firstArm=new THREE.Vector3(first.x,first.y,first.z||0).sub(centers.get(firstRoot));
    const secondArm=new THREE.Vector3(second.x,second.y,second.z||0).sub(centers.get(secondRoot));
@@ -327,9 +327,9 @@ function applyIonicForces(){
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
-  root.vx*=.82;root.vy*=.82;root.vz*=.82;
+  root.vx*=.58;root.vy*=.58;root.vz*=.58;
   const speed=Math.hypot(root.vx,root.vy,root.vz);
-  const maxSpeed=ionicRoots.has(root)?.38:.075;
+  const maxSpeed=ionicRoots.has(root)?.045:.035;
   if(speed>maxSpeed){root.vx*=maxSpeed/speed;root.vy*=maxSpeed/speed;root.vz*=maxSpeed/speed}
   // Ionic forces should translate connected groups, not inject free spin.
   members.forEach(a=>{a.wx=0;a.wy=0;a.wz=0});
@@ -640,7 +640,7 @@ function solveBondConstraints(){
    if(distance<.001)continue;
    const target=bondDistance(b.a,b.b),error=distance-target;
    if(Math.abs(error)<.0001)continue;
-   const correction=delta.multiplyScalar(error/distance*.5);
+   const correction=delta.multiplyScalar(error/distance*.35);
    b.a.x+=correction.x;b.a.y+=correction.y;b.a.z=(b.a.z||0)+correction.z;
    b.b.x-=correction.x;b.b.y-=correction.y;b.b.z=(b.b.z||0)-correction.z;
    b.a.group.position.set(b.a.x,b.a.y,b.a.z);
