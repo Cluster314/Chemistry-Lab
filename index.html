@@ -284,6 +284,15 @@ function applyIonicForces(){
  }
  for(const [root,members] of components){
   const force=forces.get(root),mass=Math.max(1,members.length);
+  // Tiny out-of-sync thermal motion breaks perfectly straight, symmetric ion rows.
+  // Each disconnected ion/group gets its own phase, so the whole lattice can find
+  // a staggered arrangement without introducing uncontrolled spinning.
+  if(ionicRoots.has(root)){
+   const phase=performance.now()*.018+(Number(root.id)||0)*2.399;
+   force.x+=Math.sin(phase)*.0018;
+   force.y+=Math.cos(phase*1.071)*.0018;
+   force.z+=Math.sin(phase*.913)*.0007;
+  }
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
