@@ -759,13 +759,20 @@ function shiftResonance(list){
 function disconnectAtom(a){const attached=bonds.filter(b=>b.a===a||b.b===a);attached.forEach(b=>{b.line.parent?.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a)});bonds=bonds.filter(b=>!attached.includes(b));select(a);updateUI();notify(attached.length?`Disconnected ${a.s} from ${attached.length} bond${attached.length===1?'':'s'}`:'Atom has no bonds to disconnect')}
 function ionicGroup(start){
  const members=new Set(connected(start));
+ if(start.structureId!==null&&start.structureId!==undefined){
+  atoms.filter(atom=>atom.structureId===start.structureId).forEach(atom=>members.add(atom));
+ }
  const queue=[...members];
  while(queue.length){
   const current=queue.shift();
   for(const bond of bonds){
    if(!bond.ionic||(bond.a!==current&&bond.b!==current))continue;
    const other=bond.a===current?bond.b:bond.a;
-   connected(other).forEach(atom=>{if(!members.has(atom)){members.add(atom);queue.push(atom)}});
+   const related=connected(other);
+   if(other.structureId!==null&&other.structureId!==undefined){
+    atoms.filter(atom=>atom.structureId===other.structureId).forEach(atom=>related.push(atom));
+   }
+   related.forEach(atom=>{if(!members.has(atom)){members.add(atom);queue.push(atom)}});
   }
  }
  return [...members];
