@@ -228,8 +228,8 @@ function applyIonicForces(){
   // one imported molecule must not pull its atoms apart or collapse
   // coordination centers such as Mg inside a chlorophyll ring.
   const members=ionicMode&&atom.structureId
-   ? atoms.filter(a=>a.structureId===atom.structureId)
-   : connected(atom);
+   ? [...new Set(atoms.filter(a=>a.structureId===atom.structureId).flatMap(a=>ionicGroup(a)))]
+   : ionicGroup(atom);
   const root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
   members.forEach(a=>componentOf.set(a,root));components.set(root,members);
  }
@@ -1255,7 +1255,7 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   a.group.position.set(a.x,a.y,a.z);b.group.position.set(b.x,b.y,b.z);
  }
 }
-function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();settleImportedIonsImmediately();settleIonicBondDistances();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
+function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
 </html>
