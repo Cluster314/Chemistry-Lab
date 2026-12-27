@@ -303,7 +303,12 @@ function settleImportedIonsImmediately(){
   let largestError=0;
   for(const bond of ionicBonds){
    const a=bond.a,b=bond.b;
-   const groupA=connected(a),groupB=connected(b);
+   const groupA=ionicMode&&a.structureId!==null&&a.structureId!==undefined
+    ? atoms.filter(atom=>atom.structureId===a.structureId)
+    : connected(a);
+   const groupB=ionicMode&&b.structureId!==null&&b.structureId!==undefined
+    ? atoms.filter(atom=>atom.structureId===b.structureId)
+    : connected(b);
    if(groupA.some(atom=>groupB.includes(atom)))continue;
    const dx=b.x-a.x,dy=b.y-a.y,dz=(b.z||0)-(a.z||0);
    const distance=Math.hypot(dx,dy,dz)||.001;
