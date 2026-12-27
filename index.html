@@ -92,7 +92,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
  <div class="panel-head">Molecule inspector</div>
  <div class="right-content">
   <div class="stat"><label>SELECTED GROUP</label><div id="formula">—</div><span id="valid" class="status">Nothing selected</span><div class="actions"><button id="selectMolecule">Select whole molecule</button><button id="selectAtom">Select atom</button></div><div class="actions"><button id="resonanceShift" style="display:none">Shift resonance</button></div></div>
-  <div class="stat"><label>SELECTED ATOM</label><strong id="selectedAtom">—</strong><div id="atomStats" class="muted" style="margin-top:6px">Choose an atom in the scene.</div><div id="bondCircles" class="bond-supply"></div><div id="bondHelp" class="bond-help">Drag a circle onto an atom in the 3D lab to create a bond.</div><div class="actions"><button id="transferElectron" disabled>Transfer electron to…</button></div><div id="ionStatus" class="muted" style="margin-top:7px">Neutral atom · 0 charge</div></div>
+  <div class="stat"><label>SELECTED ATOM</label><strong id="selectedAtom">—</strong><div id="atomStats" class="muted" style="margin-top:6px">Choose an atom in the scene.</div><div class="actions"><button id="bondErase" type="button" aria-pressed="false">Bond eraser: off</button></div><div id="bondCircles" class="bond-supply"></div><div id="bondHelp" class="bond-help">Drag a circle onto an atom in the 3D lab to create a bond.</div><div class="actions"><button id="transferElectron" disabled>Transfer electron to…</button></div><div id="ionStatus" class="muted" style="margin-top:7px">Neutral atom · 0 charge</div></div>
   <div class="stat"><label>COVALENT NEIGHBORS</label><div id="neighbors" class="empty">Select an atom to see nearby atoms it could bond with.</div></div>
   <div class="stat"><label>CONNECTED MOLECULE</label><strong id="atominfo">0</strong><div class="muted" style="margin-top:5px">atoms</div></div>
   <div class="stat"><label>BONDS IN MOLECULE</label><strong id="bondinfo">0</strong></div>
@@ -139,7 +139,7 @@ const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-4,7,9);worl
 const fill=new THREE.PointLight(0x4c9dff,30,30);fill.position.set(5,-3,6);world.add(fill);
 const floorGrid=new THREE.GridHelper(2000,2000,0x2b4058,0x1a2a3d);floorGrid.rotation.x=Math.PI/2;floorGrid.position.z=-2.5;world.add(floorGrid);
 const atomGroup=new THREE.Group();world.add(atomGroup);
-let atoms=[],bonds=[],selected=null,groupSelected=false,ionicMode=false,transferFrom=null,pendingBondSource=null,nextId=1,drag=null,rotating=null,hovered=null,resonanceCursor=0;
+let atoms=[],bonds=[],selected=null,groupSelected=false,ionicMode=false,transferFrom=null,pendingBondSource=null,bondEraseMode=false,nextId=1,drag=null,rotating=null,hovered=null,resonanceCursor=0;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
 let viewX=0,viewY=0;
@@ -378,7 +378,7 @@ function rebuildBondVisual(b){
   const second=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1,16),new THREE.MeshStandardMaterial({color:def(b.b.s).c,metalness:.12,roughness:.38}));
   rod.add(first,second);line.add(rod);
  }
- b.line=line;atomGroup.add(line);updateBond(b);
+ b.line=line;line.traverse(object=>{if(object.isMesh)object.userData.bond=b});atomGroup.add(line);updateBond(b);
 }
 function refreshOzoneCharges(start){
  const list=connected(start),local=bonds.filter(b=>!b.ionic&&list.includes(b.a)&&list.includes(b.b));
@@ -403,6 +403,17 @@ function addBond(a,b,order=1,force=false,constrain=true){
  }
  if(!force&&(!isCovalentElement(a.s)||!isCovalentElement(b.s)||!hasBondCapacity(a,order,b)||!hasBondCapacity(b,order,a)))return false;
  const bond={a,b,line:null,order,constrain};bonds.push(bond);a.bonded.push(b);b.bonded.push(a);rebuildBondVisual(bond);if(constrain)solveBondConstraints();updateBond(bond);refreshOzoneCharges(a);return true;
+}
+function removeBond(b){
+ if(!b||!bonds.includes(b))return;
+ atomGroup.remove(b.line);
+ b.a.bonded=b.a.bonded.filter(x=>x!==b.b);
+ b.b.bonded=b.b.bonded.filter(x=>x!==b.a);
+ bonds=bonds.filter(x=>x!==b);
+ b.a.resonanceCharge=null;b.b.resonanceCharge=null;
+ refreshOzoneCharges(b.a);
+ if(selected)select(selected);else updateUI();
+ notify('Bond removed · both atoms kept');
 }
 function updateBond(b){
  if(!b.line)return;
@@ -791,7 +802,7 @@ function chemistryAssessment(list){
   if(estimate.charge!==0&&Math.abs(estimate.charge)<=2)findings.push('Estimated formal charge: '+atom.s+' #'+atom.id+' ≈ '+(estimate.charge>0?'+':'')+estimate.charge+'. This simplified estimate may change with resonance or lone-pair assignments.');
   if(estimate.electronCount>8&&atom.s!=='H'){
    const expandable=['Al','Si','P','S','Cl','Br','Kr'].includes(atom.s);
-   findings.push((expandable?'Expanded-valence pattern':'Octet warning')+': '+atom.s+' #'+atom.id+' has an estimated '+estimate.electronCount+' bonding electrons around it. Hypervalent bonding is not modeled in detail.');
+   findings.push((expandable?'Expanded-valence pattern':'Octet warning')+': '+atom.s+' #'+atom.id+' has an estimated '+estimate.electronCount+' electrons around it ('+(2*used)+' from '+used+' bond-order units + '+(2*estimate.lonePairs)+' in '+estimate.lonePairs+' lone pair'+(estimate.lonePairs===1?'':'s')+'). Hypervalent bonding is not modeled in detail.');
    warnings++;
   }
  }
@@ -860,9 +871,10 @@ function updateUI(){
  const electronCount=selected.electrons??def(selected.s).z,configuration=formatElectronConfiguration(electronCount),valenceData=valenceShellData(electronCount);
  renderChemistryCheck(list); document.getElementById('details').textContent=ionicMode?'Ionic mode: '+selected.s+' #'+selected.id+' has '+electronCount+' electrons, charge '+(selected.charge>0?'+':'')+selected.charge+'. Electron configuration: '+configuration+'. Valence shell: n='+valenceData.shell+' with '+valenceData.electrons+' electron(s). Opposite charges attract; like charges repel. The force and electron-transfer behavior are still an educational approximation, not a quantum-mechanical calculation.':def(selected.s).n+' #'+selected.id+': electron configuration '+configuration+'. Valence shell: n='+valenceData.shell+' with '+valenceData.electrons+' electron(s). Covalent capacity '+cap+', used '+used+', remaining '+remaining+'. Connected molecule: '+formula(list)+' ('+list.length+' atoms). Bond angles: '+(angleReadings.length?angleReadings.join(', '):'not enough bonded neighbors to measure')+'. Orbital filling follows the Aufbau order for these elements; bonding and geometry remain approximate.';
 }
+document.getElementById('bondErase').onclick=()=>{bondEraseMode=!bondEraseMode;const button=document.getElementById('bondErase');button.textContent='Bond eraser: '+(bondEraseMode?'on':'off');button.setAttribute('aria-pressed',String(bondEraseMode));canvas.style.cursor=bondEraseMode?'crosshair':'';if(bondEraseMode){pendingBondSource=null;notify('Bond eraser on · click a bond to remove it')}else notify('Bond eraser off')};
 function worldPoint(ev){const r=canvas.getBoundingClientRect();pointer.x=((ev.clientX-r.left)/r.width)*2-1;pointer.y=-((ev.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),p=new THREE.Vector3();raycaster.ray.intersectPlane(plane,p);return p}
 function hit(ev){worldPoint(ev);const meshes=atoms.map(a=>a.mesh);const hits=raycaster.intersectObjects(meshes,false);return hits.length?atoms.find(a=>a.id===hits[0].object.userData.atomId):null}
-canvas.addEventListener('pointerdown',ev=>{if(ev.button===0&&pendingBondSource!==null&&!ionicMode){const sourceId=pendingBondSource;pendingBondSource=null;const target=hit(ev);if(target){if(target.id===sourceId)notify('Choose a different atom as the bond target');else dropBondCircle(target,sourceId)}else notify('Click directly on an atom to create the bond');ev.preventDefault();return}const a=hit(ev);if(ev.button===0&&ionicMode&&transferFrom){if(a&&a!==transferFrom){transferElectron(transferFrom,a);ev.preventDefault();return}else if(!a){transferFrom=null;notify('Electron transfer cancelled');updateUI();return}}if(ev.button===2){if(a){select(a);rotating={a,lastX:ev.clientX,lastY:ev.clientY};}else rotating={all:true,lastX:ev.clientX,lastY:ev.clientY};canvas.setPointerCapture(ev.pointerId);return}if(ev.button===0){if(a){select(a);const p=worldPoint(ev);drag={a,dx:a.x-p.x,dy:a.y-p.y,group:connected(a),startX:ev.clientX,startY:ev.clientY,dragging:false,longPressed:false,timer:null};drag.timer=setTimeout(()=>{if(drag&&!drag.dragging){a.noAutoBondUntil=Date.now()+5000;disconnectAtom(a);drag.group=[a];drag.longPressed=true;notify('Disconnected — auto-bonding paused for 5 seconds');}},650);}else select(null);canvas.setPointerCapture(ev.pointerId)}});
+canvas.addEventListener('pointerdown',ev=>{if(ev.button===0&&bondEraseMode&&!ionicMode){worldPoint(ev);const hits=raycaster.intersectObjects(atomGroup.children,true);const bondHit=hits.find(hit=>hit.object.userData.bond&&bonds.includes(hit.object.userData.bond));if(bondHit){removeBond(bondHit.object.userData.bond)}else notify('Click directly on a bond to remove it');ev.preventDefault();return}if(ev.button===0&&pendingBondSource!==null&&!ionicMode){const sourceId=pendingBondSource;pendingBondSource=null;const target=hit(ev);if(target){if(target.id===sourceId)notify('Choose a different atom as the bond target');else dropBondCircle(target,sourceId)}else notify('Click directly on an atom to create the bond');ev.preventDefault();return}const a=hit(ev);if(ev.button===0&&ionicMode&&transferFrom){if(a&&a!==transferFrom){transferElectron(transferFrom,a);ev.preventDefault();return}else if(!a){transferFrom=null;notify('Electron transfer cancelled');updateUI();return}}if(ev.button===2){if(a){select(a);rotating={a,lastX:ev.clientX,lastY:ev.clientY};}else rotating={all:true,lastX:ev.clientX,lastY:ev.clientY};canvas.setPointerCapture(ev.pointerId);return}if(ev.button===0){if(a){select(a);const p=worldPoint(ev);drag={a,dx:a.x-p.x,dy:a.y-p.y,group:connected(a),startX:ev.clientX,startY:ev.clientY,dragging:false,longPressed:false,timer:null};drag.timer=setTimeout(()=>{if(drag&&!drag.dragging){a.noAutoBondUntil=Date.now()+5000;disconnectAtom(a);drag.group=[a];drag.longPressed=true;notify('Disconnected — auto-bonding paused for 5 seconds');}},650);}else select(null);canvas.setPointerCapture(ev.pointerId)}});
 function rotateMolecule(group,dx,dy){const cx=group.reduce((n,a)=>n+a.x,0)/group.length,cy=group.reduce((n,a)=>n+a.y,0)/group.length,cz=group.reduce((n,a)=>n+(a.z||0),0)/group.length;const euler=new THREE.Euler(dy*.009,dx*.009,0,'YXZ');const rot=new THREE.Quaternion().setFromEuler(euler);group.forEach(a=>{const p=new THREE.Vector3(a.x-cx,a.y-cy,(a.z||0)-cz).applyQuaternion(rot);a.x=cx+p.x;a.y=cy+p.y;a.z=cz+p.z;a.group.position.set(a.x,a.y,a.z)});bonds.forEach(updateBond)}
 canvas.addEventListener('pointermove',ev=>{if(drag){const moved=Math.hypot(ev.clientX-drag.startX,ev.clientY-drag.startY)>5;if(moved&&!drag.longPressed){clearTimeout(drag.timer);drag.dragging=true}if(drag.dragging){const p=worldPoint(ev);const dx=p.x+drag.dx-drag.a.x,dy=p.y+drag.dy-drag.a.y;drag.group.forEach(a=>{a.x+=dx;a.y+=dy;a.group.position.set(a.x,a.y,a.z||0)});bonds.forEach(updateBond);}}if(rotating){const dx=ev.clientX-rotating.lastX,dy=ev.clientY-rotating.lastY;const group=rotating.all?atoms:connected(rotating.a);rotateMolecule(group,dx,dy);rotating.lastX=ev.clientX;rotating.lastY=ev.clientY}});
 canvas.addEventListener('pointerup',()=>{if(drag){clearTimeout(drag.timer);if(drag.dragging)bonds.forEach(updateBond)}drag=null;rotating=null});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{camera.position.z=Math.max(6,Math.min(24,camera.position.z+e.deltaY*.009));},{passive:true});
@@ -870,9 +882,9 @@ scene.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('element'
 document.getElementById('selectMolecule').onclick=selectMolecule;
 document.getElementById('selectAtom').onclick=()=>{if(selected)select(selected)};
 
-function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;document.querySelector('main').classList.toggle('ionic-layout',ionicMode);document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Right-drag: rotate · Select an ion and transfer an electron to another ion · red + / blue −':'Left-drag: move · Hold atom: disconnect bonds · Right-drag: rotate · Wheel: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — red-to-blue ionic noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
+function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;if(nextIonic&&bondEraseMode){bondEraseMode=false;const erase=document.getElementById('bondErase');erase.textContent='Bond eraser: off';erase.setAttribute('aria-pressed','false');canvas.style.cursor=''}document.querySelector('main').classList.toggle('ionic-layout',ionicMode);document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Right-drag: rotate · Select an ion and transfer an electron to another ion · red + / blue −':'Left-drag: move · Hold atom: disconnect bonds · Right-drag: rotate · Wheel: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — red-to-blue ionic noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
 document.getElementById('transferElectron').onclick=()=>{if(transferFrom){transferFrom=null;updateUI();notify('Electron transfer cancelled');return}if(ionicMode&&selected&&!groupSelected){transferFrom=selected;updateUI();notify('Choose a receiving ion in the 3D scene')}};
-document.getElementById('reset').onclick=()=>{atoms=[];bonds=[];transferFrom=null;while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
+document.getElementById('reset').onclick=()=>{atoms=[];bonds=[];transferFrom=null;bondEraseMode=false;const erase=document.getElementById('bondErase');erase.textContent='Bond eraser: off';erase.setAttribute('aria-pressed','false');canvas.style.cursor='';while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
 function deleteAtoms(list){
  if(!list.length)return;
  const ids=new Set(list);
