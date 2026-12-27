@@ -224,14 +224,23 @@ function applyIonicForces(){
  const components=new Map(),componentOf=new Map();
  for(const atom of atoms){
   if(componentOf.has(atom))continue;
-  // Keep covalently connected parts together, but do not merge every
-  // atom from an imported structure: separated ions must still attract.
-  // Ionic bonds are added only when opposite ions actually meet.
   const members=ionicGroup(atom);
   const root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
-  members.forEach(a=>componentOf.set(a,root));components.set(root,members);
+  members.forEach(a=>componentOf.set(a,root));
+  components.set(root,members);
  }
- const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()]));
+ const centers=new Map(),forces=new Map(),torques=new Map(),inertias=new Map();
+ for(const [root,members] of components){
+  const center=new THREE.Vector3();
+  members.forEach(a=>center.add(new THREE.Vector3(a.x,a.y,a.z||0)));
+  center.multiplyScalar(1/Math.max(1,members.length));
+  centers.set(root,center);
+  forces.set(root,new THREE.Vector3());
+  torques.set(root,new THREE.Vector3());
+  let inertia=0;
+  members.forEach(a=>inertia+=new THREE.Vector3(a.x,a.y,a.z||0).sub(center).lengthSq());
+  inertias.set(root,Math.max(.12,inertia));
+ }
  const ionicRoots=new Set(importedIonicBonds.flatMap(bond=>[componentOf.get(bond.a),componentOf.get(bond.b)]));
  for(let i=0;i<atoms.length;i++)for(let j=i+1;j<atoms.length;j++){
   const a=atoms[i],b=atoms[j];
@@ -255,21 +264,25 @@ function applyIonicForces(){
  for(let i=0;i<atoms.length;i++)for(let j=i+1;j<atoms.length;j++){
   const a=atoms[i],b=atoms[j],ra=componentOf.get(a),rb=componentOf.get(b);
   if(ra===rb)continue;
-  const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0)),r=delta.length()||.001,dir=delta.multiplyScalar(1/r);
+  const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0));
+  const distance=delta.length()||.001,dir=delta.multiplyScalar(1/distance);
   const ionicPair=a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge);
   const min=atomRadius(a)+atomRadius(b)+(ionicPair?.12:NOODLE_LENGTH);
   const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
   if(isImportedPair)continue;
-  const electrostatic= a.charge&&b.charge
-   ? .6*a.charge*b.charge/(r*r+.3):0;
+  const electrostatic=a.charge&&b.charge?.6*a.charge*b.charge/(distance*distance+.3):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
-   ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(r*r+.65):0;
-  const contactForce=r<min?(min-r)*.8:0;
+   ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(distance*distance+.65):0;
+  const contactForce=distance<min?(min-distance)*.8:0;
   const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
-  const fx=dir.x*magnitude,fy=dir.y*magnitude,fz=dir.z*magnitude;
-  forces.get(ra).x+=fx;forces.get(ra).y+=fy;forces.get(ra).z+=fz;
-  forces.get(rb).x-=fx;forces.get(rb).y-=fy;forces.get(rb).z-=fz;
+  const force=new THREE.Vector3(dir.x*magnitude,dir.y*magnitude,dir.z*magnitude);
+  forces.get(ra).add(force);
+  forces.get(rb).sub(force);
+  const armA=new THREE.Vector3(a.x,a.y,a.z||0).sub(centers.get(ra));
+  const armB=new THREE.Vector3(b.x,b.y,b.z||0).sub(centers.get(rb));
+  torques.get(ra).add(new THREE.Vector3().crossVectors(armA,force));
+  torques.get(rb).add(new THREE.Vector3().crossVectors(armB,force.clone().negate()));
  }
  for(const [root,members] of components){
   const force=forces.get(root),mass=Math.max(1,members.length);
@@ -277,17 +290,37 @@ function applyIonicForces(){
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
   root.vx*=.82;root.vy*=.82;root.vz*=.82;
-  const v=Math.hypot(root.vx,root.vy,root.vz);
+  const speed=Math.hypot(root.vx,root.vy,root.vz);
   const maxSpeed=ionicRoots.has(root)?.38:.075;
-  if(v>maxSpeed){root.vx*=maxSpeed/v;root.vy*=maxSpeed/v;root.vz*=maxSpeed/v}
+  if(speed>maxSpeed){root.vx*=maxSpeed/speed;root.vy*=maxSpeed/speed;root.vz*=maxSpeed/speed}
+  const angular=torques.get(root),inertia=inertias.get(root);
+  let wx=members.reduce((sum,a)=>sum+(a.wx||0),0)/members.length;
+  let wy=members.reduce((sum,a)=>sum+(a.wy||0),0)/members.length;
+  let wz=members.reduce((sum,a)=>sum+(a.wz||0),0)/members.length;
+  wx+=angular.x/inertia*.12;
+  wy+=angular.y/inertia*.12;
+  wz+=angular.z/inertia*.12;
+  wx*=.86;wy*=.86;wz*=.86;
+  const angularSpeed=Math.hypot(wx,wy,wz),maxAngularSpeed=.075;
+  if(angularSpeed>maxAngularSpeed){wx*=maxAngularSpeed/angularSpeed;wy*=maxAngularSpeed/angularSpeed;wz*=maxAngularSpeed/angularSpeed}
+  members.forEach(a=>{a.wx=wx;a.wy=wy;a.wz=wz});
  }
- // Move each covalent/ionic component using its net electrostatic force.
- // Do not subtract per-import drift: that cancels the motion of a lone
- // salt pair and prevents separate imported pairs from attracting.
+ // Translate and rotate each connected ionic/covalent component as one rigid group.
  for(const [root,members] of components){
   const dx=root.vx,dy=root.vy,dz=root.vz;
+  const center=centers.get(root);
+  const wx=root.wx||0,wy=root.wy||0,wz=root.wz||0;
+  const angularSpeed=Math.hypot(wx,wy,wz);
+  const rotation=angularSpeed>.000001
+   ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(wx,wy,wz).multiplyScalar(1/angularSpeed),angularSpeed)
+   : null;
   members.forEach(a=>{
-   a.x+=dx;a.y+=dy;a.z=(a.z||0)+dz;a.group.position.set(a.x,a.y,a.z);
+   let position=new THREE.Vector3(a.x,a.y,a.z||0).sub(center);
+   if(rotation)position.applyQuaternion(rotation);
+   a.x=center.x+position.x+dx;
+   a.y=center.y+position.y+dy;
+   a.z=center.z+position.z+dz;
+   a.group.position.set(a.x,a.y,a.z);
    if(a!==root){a.vx=dx;a.vy=dy;a.vz=dz}
   });
  }
