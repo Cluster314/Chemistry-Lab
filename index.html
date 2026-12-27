@@ -309,10 +309,11 @@ function applyIonicForces(){
   // a staggered arrangement without introducing uncontrolled spinning.
   if(ionicRoots.has(root)){
    const phase=performance.now()*.018+(Number(root.id)||0)*2.399;
-   // Very small thermal motion breaks exact symmetry without overpowering attraction.
-   force.x+=Math.sin(phase)*.0015;
-   force.y+=Math.cos(phase*1.071)*.0015;
-   force.z+=Math.sin(phase*.913)*.0005;
+   // A gentle transverse oscillation gives a perfectly straight ion row a
+   // sideways seed, while the electrostatic forces still decide where it settles.
+   force.x+=Math.sin(phase)*.006;
+   force.y+=Math.cos(phase*1.071)*.022;
+   force.z+=Math.sin(phase*.913)*.001;
   }
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
