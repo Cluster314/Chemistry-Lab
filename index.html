@@ -927,7 +927,7 @@ document.addEventListener('keydown',e=>{
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
   if(!selected)return;
   e.preventDefault();const step=e.shiftKey?.8:.2;recordUndo();
-  const group=connected(selected),dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,dy=e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0;
+  const group=ionicMode?ionicGroup(selected):connected(selected),dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,dy=e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0;
   group.forEach(a=>{a.x+=dx;a.y+=dy;a.group.position.set(a.x,a.y,a.z||0)});bonds.forEach(updateBond);return;
  }
  if(e.key!=='Delete'||e.ctrlKey||e.altKey||e.metaKey)return;
