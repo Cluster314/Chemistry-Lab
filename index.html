@@ -925,7 +925,7 @@ function scheduleMoleculeName(group){
     if(descriptionResponse.ok){
      const data=await descriptionResponse.json();
      const entries=data?.InformationList?.Information||[];
-     common=entries.map(entry=>entry.Title||'').find(title=>title&&title.toLowerCase()!==(iupac||'').toLowerCase())||'';
+     common=entries.map(entry=>entry.Title||'').find(title=>!!title)||'';
     }
    }
    const names={common,iupac,imageUrl};
