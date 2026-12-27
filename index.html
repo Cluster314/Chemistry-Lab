@@ -278,11 +278,11 @@ function applyIonicForces(){
    // a prebuilt lattice or freezing individual pairs into a chain.
    const chargeProduct=a.charge*b.charge;
    const softenedDistance=Math.sqrt(distance*distance+.08);
-   const screening=Math.exp(-distance/4);
+   const screening=Math.exp(-distance/10);
    const coulomb= .22*Math.abs(chargeProduct)*screening*(1/(softenedDistance*softenedDistance)+1/(4*softenedDistance));
    const target=atomRadius(a)+atomRadius(b)+.12;
    const targetSoft=Math.sqrt(target*target+.08);
-   const targetCoulomb=.22*Math.abs(chargeProduct)*Math.exp(-target/4)*(1/(targetSoft*targetSoft)+1/(4*targetSoft));
+   const targetCoulomb=.22*Math.abs(chargeProduct)*Math.exp(-target/10)*(1/(targetSoft*targetSoft)+1/(4*targetSoft));
    const compression=Math.min(2.2,target/Math.max(.001,distance));
    const shortRange=targetCoulomb*Math.pow(compression,8);
    magnitude=-Math.sign(chargeProduct)*coulomb-shortRange;
@@ -1308,7 +1308,7 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   if(largestError<.0001)break;
  }
 }
-function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();settleIonicBondDistances();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
+function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
 </html>
