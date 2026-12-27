@@ -869,7 +869,7 @@ function showMoleculeNames(nameBox,common,iupac,imageUrl){
   commonLine.textContent=common;
   nameBox.appendChild(commonLine);
  }
- if(iupac){
+ if(iupac&&iupac.trim().toLowerCase()!==(common||'').trim().toLowerCase()){
   const iupacLine=document.createElement('span');
   iupacLine.className='iupac-name';
   iupacLine.textContent=iupac;
