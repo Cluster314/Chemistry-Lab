@@ -84,7 +84,7 @@ button.active{background:#123c38;border-color:#2ac69d;color:#aaffea}
  </div>
  <div id="scene">
   <canvas id="view"></canvas><div class="drop"></div>
-  <div class="hint" id="sceneHint">Left-drag: move · Right-drag: rotate · Hold both buttons and drag up/down: zoom · Touchpad: two-finger scroll to zoom · Hold atom: disconnect bonds · Drag elements from the table</div><div id="ionicHelp">IONIC MODE · Select an ion, choose “Transfer electron”, then click another atom to receive it. No noodles are created.</div>
+  <div class="hint" id="sceneHint">Left-drag: move · Arrow keys: nudge selected molecule · Ctrl+Z: undo · Right-drag: rotate · Hold both buttons and drag up/down: zoom · Touchpad: two-finger scroll to zoom · Hold atom: disconnect bonds · Drag elements from the table</div><div id="ionicHelp">IONIC MODE · Select an ion, choose “Transfer electron”, then click another atom to receive it. No noodles are created.</div>
   <div id="toast"></div>
  </div>
 </section>
@@ -203,7 +203,7 @@ function transferElectron(donor,acceptor){
   notify('Choose a lower-electronegativity atom to donate to a higher-electronegativity atom');
   return false;
  }
- setIonCharge(donor,donor.charge+1);
+ recordUndo();setIonCharge(donor,donor.charge+1);
  setIonCharge(acceptor,acceptor.charge-1);
  transferFrom=null;select(acceptor);updateUI();
  notify(donor.s+' gave an electron to '+acceptor.s);
@@ -725,7 +725,7 @@ function findResonanceShifts(list){
 function shiftResonance(list){
  const moves=findResonanceShifts(list);
  if(!moves.length)return notify('No simple adjacent single/double-bond shift found');
- const move=moves[resonanceCursor%moves.length],oldFirst=move.first.order,oldSecond=move.second.order;
+ recordUndo();const move=moves[resonanceCursor%moves.length],oldFirst=move.first.order,oldSecond=move.second.order;
  resonanceCursor=(resonanceCursor+1)%moves.length;
  if(oldFirst===1&&oldSecond===1){
   // Start from the neutral single-bond skeleton and create one resonance contributor.
@@ -893,7 +893,7 @@ scene.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('element'
 document.getElementById('selectMolecule').onclick=selectMolecule;
 document.getElementById('selectAtom').onclick=()=>{if(selected)select(selected)};
 
-function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;if(nextIonic&&bondEraseMode){bondEraseMode=false;const erase=document.getElementById('bondErase');erase.textContent='Bond eraser: off';erase.setAttribute('aria-pressed','false');canvas.style.cursor=''}document.querySelector('main').classList.toggle('ionic-layout',ionicMode);document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Right-drag: rotate · Hold both buttons and drag up/down or touchpad two-finger scroll: zoom · Select an ion and transfer an electron to another ion · red + / blue −':'Left-drag: move · Hold atom: disconnect bonds · Right-drag: rotate · Hold both buttons and drag up/down: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — red-to-blue ionic noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
+function setMode(nextIonic){ionicMode=nextIonic;transferFrom=null;if(nextIonic&&bondEraseMode){bondEraseMode=false;const erase=document.getElementById('bondErase');erase.textContent='Bond eraser: off';erase.setAttribute('aria-pressed','false');canvas.style.cursor=''}document.querySelector('main').classList.toggle('ionic-layout',ionicMode);document.getElementById('covalentMode').classList.toggle('active',!ionicMode);document.getElementById('ionicMode').classList.toggle('active',ionicMode);document.getElementById('ionicHelp').style.display=ionicMode?'block':'none';document.getElementById('sceneHint').textContent=ionicMode?'Left-drag: move ions · Arrow keys: nudge selected molecule · Ctrl+Z: undo · Right-drag: rotate · Hold both buttons and drag up/down or touchpad two-finger scroll: zoom · Select an ion and transfer an electron to another ion · red + / blue −':'Left-drag: move · Arrow keys: nudge selected molecule · Ctrl+Z: undo · Hold atom: disconnect bonds · Right-drag: rotate · Hold both buttons and drag up/down: zoom · Drag elements from the periodic table · Drag bond circles onto atoms';notify(ionicMode?'Ionic mode enabled — red-to-blue ionic noodles':'Covalent mode enabled — create every bond manually');updateUI()}document.getElementById('covalentMode').onclick=()=>setMode(false);document.getElementById('ionicMode').onclick=()=>setMode(true);;
 document.getElementById('transferElectron').onclick=()=>{if(transferFrom){transferFrom=null;updateUI();notify('Electron transfer cancelled');return}if(ionicMode&&selected&&!groupSelected){transferFrom=selected;updateUI();notify('Choose a receiving ion in the 3D scene')}};
 document.getElementById('reset').onclick=()=>{recordUndo();atoms=[];bonds=[];transferFrom=null;bondEraseMode=false;const erase=document.getElementById('bondErase');erase.textContent='Bond eraser: off';erase.setAttribute('aria-pressed','false');canvas.style.cursor='';while(atomGroup.children.length)atomGroup.remove(atomGroup.children[0]);select(null);updateUI()};
 function deleteAtoms(list){
@@ -936,7 +936,7 @@ document.addEventListener('keydown',e=>{
  if(e.shiftKey)deleteSelectedStructure();
  else deleteSelectedAtom();
 });
-document.getElementById('separate').onclick=()=>{if(!selected)return;const list=connected(selected);bonds=bonds.filter(b=>{if(list.includes(b.a)&&list.includes(b.b)){atomGroup.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a);return false}return true});updateUI()};
+document.getElementById('separate').onclick=()=>{if(!selected)return;recordUndo();const list=connected(selected);bonds=bonds.filter(b=>{if(list.includes(b.a)&&list.includes(b.b)){atomGroup.remove(b.line);b.a.bonded=b.a.bonded.filter(x=>x!==b.b);b.b.bonded=b.b.bonded.filter(x=>x!==b.a);return false}return true});updateUI()};
 function preset(items,edges){const made=items.map(([s,x,y,z=0])=>addAtom(s,x,y,z));const firstBond=bonds.length;edges.forEach(([i,j,o=1])=>addBond(made[i],made[j],o,true,false));bonds.slice(firstBond).forEach(b=>b.constrain=true);solveBondConstraints();select(made[0]);updateUI()}
 document.getElementById('water').onclick=()=>{const d=bondDistance({s:'H'},{s:'O'}),h=52.25*Math.PI/180; preset([['O',0,0],['H',Math.sin(h)*d,Math.cos(h)*d],['H',-Math.sin(h)*d,Math.cos(h)*d]],[[0,1],[0,2]]);};
 document.getElementById('methane').onclick=()=>{const d=bondDistance({s:'C'},{s:'H'})/Math.sqrt(3);preset([['C',0,0,0],['H',d,d,d],['H',d,-d,-d],['H',-d,d,-d],['H',-d,-d,d]],[[0,1],[0,2],[0,3],[0,4]]);};
