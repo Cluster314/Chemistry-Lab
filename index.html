@@ -793,7 +793,7 @@ function formula(list,ionic=false){
    if(Math.sign(chargeA)!==Math.sign(chargeB))return chargeA>chargeB?-1:1;
    return chargeB-chargeA||a.localeCompare(b);
   });
-  return symbols.map(s=>{const n=counts[s]/divisor;return s+(n>1?n:'')}).join('')||'—';
+  const sub=n=>String(n).replace(/[0-9]/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]);return symbols.map(s=>{const n=counts[s]/divisor;return s+(n>1?sub(n):'')}).join('')||'—';
  }
  const sub=n=>String(n).replace(/[0-9]/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]);return symbols.sort((a,b)=>['C','H','N','O','P','S','F','Cl','Na','Mg'].indexOf(a)-['C','H','N','O','P','S','F','Cl','Na','Mg'].indexOf(b)).map(s=>s+(counts[s]>1?sub(counts[s]):'' )).join('')||'—';
 }
