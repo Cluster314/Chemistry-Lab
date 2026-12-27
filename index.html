@@ -268,9 +268,7 @@ function applyIonicForces(){
   const distance=delta.length()||.001,dir=delta.multiplyScalar(1/distance);
   const ionicPair=a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge);
   const min=atomRadius(a)+atomRadius(b)+(ionicPair?.12:NOODLE_LENGTH);
-  const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
-  if(isImportedPair)continue;
-  const electrostatic=a.charge&&b.charge?.065*a.charge*b.charge/(distance*distance+.8):0;
+  const electrostatic=a.charge&&b.charge?.14*a.charge*b.charge/(distance*distance+.8):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(distance*distance+.65):0;
   const contactForce=distance<min?(min-distance)*.12:0;
@@ -289,9 +287,9 @@ function applyIonicForces(){
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
-  root.vx*=.28;root.vy*=.28;root.vz*=.28;
+  root.vx*=.42;root.vy*=.42;root.vz*=.42;
   const speed=Math.hypot(root.vx,root.vy,root.vz);
-  const maxSpeed=ionicRoots.has(root)?.012:.01;
+  const maxSpeed=ionicRoots.has(root)?.02:.015;
   if(speed>maxSpeed){root.vx*=maxSpeed/speed;root.vy*=maxSpeed/speed;root.vz*=maxSpeed/speed}
   // Ionic forces should translate connected groups, not inject free spin.
   members.forEach(a=>{a.wx=0;a.wy=0;a.wz=0});
@@ -1252,10 +1250,16 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pendingImport){pendingImport=null;const button=document.getElementById('importButton');button.disabled=false;button.textContent='Import 3D';notify('Import placement cancelled')}});
   function settleIonicBondDistances(){
  const ionicBonds=bonds.filter(b=>b.ionic);
+ const degree=new Map();
+ ionicBonds.forEach(b=>{degree.set(b.a,(degree.get(b.a)||0)+1);degree.set(b.b,(degree.get(b.b)||0)+1)});
  for(let pass=0;pass<8;pass++){
   let largestError=0;
   for(const bond of ionicBonds){
    const a=bond.a,b=bond.b;
+   // A one-to-one ion pair keeps its contact distance. Once an ion has
+   // multiple ionic neighbors, release pair constraints so a lattice can
+   // rearrange instead of remaining locked into a chain.
+   if((degree.get(a)||0)>1||(degree.get(b)||0)>1)continue;
    const groupA=connected(a),groupB=connected(b);
    if(groupA.some(atom=>groupB.includes(atom)))continue;
    const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0));
