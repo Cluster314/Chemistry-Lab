@@ -281,11 +281,9 @@ function applyIonicForces(){
    const screening=Math.exp(-distance/10);
    const coulomb= .22*Math.abs(chargeProduct)*screening*(1/(softenedDistance*softenedDistance)+1/(4*softenedDistance));
    const target=atomRadius(a)+atomRadius(b)+.12;
-   const targetSoft=Math.sqrt(target*target+.08);
-   const targetCoulomb=.22*Math.abs(chargeProduct)*Math.exp(-target/10)*(1/(targetSoft*targetSoft)+1/(4*targetSoft));
-   const compression=Math.min(2.2,target/Math.max(.001,distance));
-   const shortRange=targetCoulomb*Math.pow(compression,8);
-   magnitude=-Math.sign(chargeProduct)*coulomb-shortRange;
+   // Keep Coulomb attraction intact; add contact repulsion only when ions overlap.
+   const overlapRepulsion=distance<target?(target-distance)*.8:0;
+   magnitude=-Math.sign(chargeProduct)*coulomb-overlapRepulsion;
   }else{
    const contactForce=distance<atomRadius(a)+atomRadius(b)+NOODLE_LENGTH
     ? (atomRadius(a)+atomRadius(b)+NOODLE_LENGTH-distance)*.12:0;
@@ -311,19 +309,10 @@ function applyIonicForces(){
   // a staggered arrangement without introducing uncontrolled spinning.
   if(ionicRoots.has(root)){
    const phase=performance.now()*.018+(Number(root.id)||0)*2.399;
-   force.x+=Math.sin(phase)*.012;
-   force.y+=Math.cos(phase*1.071)*.04;
-   force.z+=Math.sin(phase*.913)*.004;
-   // Amplify even tiny transverse offsets between nearby ions. This makes a perfectly
-   // straight row unstable, allowing the alternating lattice to buckle into 2D.
-   const here=centers.get(root);
-   const neighbors=[...ionicRoots].filter(other=>other!==root&&centers.has(other))
-    .map(other=>({point:centers.get(other),distance:centers.get(other).distanceTo(here)}))
-    .sort((a,b)=>a.distance-b.distance).slice(0,4);
-   if(neighbors.length){
-    const localMean=neighbors.reduce((sum,item)=>sum+item.point[lateralAxis],0)/neighbors.length;
-    force[lateralAxis]+=(here[lateralAxis]-localMean)*3.5;
-   }
+   // Very small thermal motion breaks exact symmetry without overpowering attraction.
+   force.x+=Math.sin(phase)*.0015;
+   force.y+=Math.cos(phase*1.071)*.0015;
+   force.z+=Math.sin(phase*.913)*.0005;
   }
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
