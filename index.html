@@ -845,15 +845,9 @@ function renderChemistryCheck(list){
  summary.className='check-summary '+(result.warnings?'warn':'good');
  box.textContent=[...result.findings,...(result.geometry.length?['Geometry templates: '+result.geometry.join('; ')]:[]),'Note: these are educational rule-based checks, not a quantum calculation or proof that a compound is stable.'].join('\n');
 }
+let namingTimer=null,namingKey='',namingRequest=0;
+const namingCache=new Map();
 function knownMoleculeName(group){
- if(!group.length)return '';
- const counts={};group.forEach(atom=>counts[atom.s]=(counts[atom.s]||0)+1);
- const total=group.length;
- if(total===3&&counts.H===2&&counts.O===1){
-  const oxygen=group.find(atom=>atom.s==='O');
-  const hydrogens=group.filter(atom=>atom.s==='H');
-  if(hydrogens.length===2&&hydrogens.every(h=>bonds.some(b=>!b.ionic&&((b.a===oxygen&&b.b===h)||(b.b===oxygen&&b.a===h))&&b.order===1)))return 'Water';
- }
  const structureId=group[0]?.structureId;
  if(structureId!==null&&structureId!==undefined){
   const imported=group.find(atom=>atom.importedIupacName);
@@ -861,15 +855,66 @@ function knownMoleculeName(group){
  }
  return '';
 }
+function moleculeMolfile(group){
+ const index=new Map(group.map((atom,i)=>[atom,i+1]));
+ const localBonds=bonds.filter(b=>!b.ionic&&index.has(b.a)&&index.has(b.b));
+ if(!localBonds.length||localBonds.some(b=>![1,2,3].includes(Number(b.order))))return '';
+ const atomLines=group.map(atom=>{
+  const xyz=[atom.x||0,atom.y||0,atom.z||0].map(n=>Number(n).toFixed(4).padStart(10)).join('');
+  return xyz+' '+atom.s.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0';
+ });
+ const bondLines=localBonds.map(b=>String(index.get(b.a)).padStart(3)+String(index.get(b.b)).padStart(3)+String(b.order).padStart(3)+'  0  0  0  0');
+ const chargePairs=group.map((atom,i)=>({i:i+1,charge:Number(atom.charge)||0})).filter(x=>x.charge!==0);
+ const chargeLines=[];
+ for(let i=0;i<chargePairs.length;i+=8){
+  const part=chargePairs.slice(i,i+8);
+  chargeLines.push('M  CHG'+String(part.length).padStart(3)+part.map(x=>String(x.i).padStart(4)+String(x.charge).padStart(4)).join(''));
+ }
+ return ['Chemistry Lab structure','  ChemistryLab','',String(group.length).padStart(3)+String(localBonds.length).padStart(3)+'  0  0  0  0            999 V2000',...atomLines,...bondLines,...chargeLines,'M  END','$$',''].join('\\n');
+}
+function scheduleMoleculeName(group){
+ const nameBox=document.getElementById('moleculeName');
+ const known=knownMoleculeName(group);
+ if(known){nameBox.textContent=known;nameBox.style.display='block';return}
+ if(!selected||!group.length){nameBox.textContent='';nameBox.style.display='none';namingKey='';clearTimeout(namingTimer);return}
+ const local=connected(selected);
+ if(local.length<2){nameBox.textContent='';nameBox.style.display='none';namingKey='';clearTimeout(namingTimer);return}
+ const molfile=moleculeMolfile(local);
+ if(!molfile){nameBox.textContent='';nameBox.style.display='none';return}
+ const key=local.map(a=>a.id+':'+a.s+':'+(Number(a.charge)||0)).sort().join('|')+'#'+bonds.filter(b=>!b.ionic&&local.includes(b.a)&&local.includes(b.b)).map(b=>[Math.min(b.a.id,b.b.id),Math.max(b.a.id,b.b.id),b.order].join(':')).sort().join('|');
+ if(key===namingKey)return;
+ namingKey=key;clearTimeout(namingTimer);
+ if(namingCache.has(key)){const cached=namingCache.get(key);nameBox.textContent=cached||'Name not found in PubChem';nameBox.style.display='block';return}
+ nameBox.textContent='Identifying molecule…';nameBox.style.display='block';
+ const request=++namingRequest;
+ namingTimer=setTimeout(async()=>{
+  try{
+   const body=new URLSearchParams({sdf:molfile});
+   const response=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastidentity/sdf/cids/JSON',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+   if(!response.ok)throw new Error('Structure lookup unavailable');
+   const result=await response.json();
+   const cid=result?.IdentifierList?.CID?.[0];
+   let name='';
+   if(cid){
+    const properties=await fetch('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/'+cid+'/property/IUPACName/JSON');
+    if(properties.ok){const data=await properties.json();name=data?.PropertyTable?.Properties?.[0]?.IUPACName||''}
+   }
+   namingCache.set(key,name);
+   if(request===namingRequest&&key===namingKey&&selected&&connected(selected).length===local.length){
+    nameBox.textContent=name||'Name not found in PubChem';
+    nameBox.style.display='block';
+   }
+  }catch(error){
+   if(request===namingRequest&&key===namingKey){nameBox.textContent='Name lookup unavailable';nameBox.style.display='block'}
+  }
+ },650);
+}
 function updateUI(){
  document.getElementById('count').textContent=atoms.length+' atoms · '+bonds.length+' bonds';
  const list=selected?connected(selected):[];
  const formulaGroup=selected?(selected.structureId!==null&&selected.structureId!==undefined?atoms.filter(a=>a.structureId===selected.structureId):(ionicMode?ionicGroup(selected):list)):[];
   document.getElementById('formula').textContent=selected?formula(formulaGroup,ionicMode&&!!selected.charge):'—';
-  const nameBox=document.getElementById('moleculeName');
-  const moleculeName=selected?knownMoleculeName(formulaGroup):'';
-  nameBox.textContent=moleculeName||'';
-  nameBox.style.display=moleculeName?'block':'none';
+  scheduleMoleculeName(formulaGroup);
 
  document.getElementById('atominfo').textContent=list.length;
  document.getElementById('bondinfo').textContent=list.reduce((n,a)=>n+a.bonded.length,0)/2;
