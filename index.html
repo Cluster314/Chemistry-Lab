@@ -271,7 +271,9 @@ function applyIonicForces(){
   const electrostatic=a.charge&&b.charge?.14*a.charge*b.charge/(distance*distance+.8):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(distance*distance+.65):0;
-  const contactForce=distance<min?(min-distance)*.12:0;
+  // Strong short-range repulsion prevents ions from overlapping while
+  // allowing a small displacement to rapidly push the arrangement apart.
+  const contactForce=distance<min?(min-distance)*(ionicPair?1.6:.12):0;
   const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
   if(!magnitude)continue;
   const force=new THREE.Vector3(dir.x*magnitude,dir.y*magnitude,dir.z*magnitude);
@@ -289,16 +291,16 @@ function applyIonicForces(){
   // a staggered arrangement without introducing uncontrolled spinning.
   if(ionicRoots.has(root)){
    const phase=performance.now()*.018+(Number(root.id)||0)*2.399;
-   force.x+=Math.sin(phase)*.0018;
-   force.y+=Math.cos(phase*1.071)*.0018;
-   force.z+=Math.sin(phase*.913)*.0007;
+   force.x+=Math.sin(phase)*.012;
+   force.y+=Math.cos(phase*1.071)*.012;
+   force.z+=Math.sin(phase*.913)*.004;
   }
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
   root.vz=(root.vz||0)+force.z/Math.sqrt(mass);
   root.vx*=.42;root.vy*=.42;root.vz*=.42;
   const speed=Math.hypot(root.vx,root.vy,root.vz);
-  const maxSpeed=ionicRoots.has(root)?.02:.015;
+  const maxSpeed=ionicRoots.has(root)?.045:.015;
   if(speed>maxSpeed){root.vx*=maxSpeed/speed;root.vy*=maxSpeed/speed;root.vz*=maxSpeed/speed}
   // Ionic forces should translate connected groups, not inject free spin.
   members.forEach(a=>{a.wx=0;a.wy=0;a.wz=0});
