@@ -284,6 +284,44 @@ function applyIonicForces(){
   torques.get(ra).add(new THREE.Vector3().crossVectors(armA,force));
   torques.get(rb).add(new THREE.Vector3().crossVectors(armB,force.clone().negate()));
  }
+ // Ionic coordination: avoid perfectly straight chains when an ion has
+ // multiple same-type neighbors bonded around it. This is a general
+ // angular repulsion, not a salt-specific lattice template.
+ const ionicNeighbors=new Map();
+ for(const bond of importedIonicBonds){
+  if(!ionicNeighbors.has(bond.a))ionicNeighbors.set(bond.a,[]);
+  if(!ionicNeighbors.has(bond.b))ionicNeighbors.set(bond.b,[]);
+  ionicNeighbors.get(bond.a).push(bond.b);
+  ionicNeighbors.get(bond.b).push(bond.a);
+ }
+ for(const [center,neighbors] of ionicNeighbors){
+  if(neighbors.length<2)continue;
+  const centerRoot=componentOf.get(center);
+  for(let i=0;i<neighbors.length;i++)for(let j=i+1;j<neighbors.length;j++){
+   const first=neighbors[i],second=neighbors[j];
+   if(Math.sign(first.charge||0)!==Math.sign(second.charge||0))continue;
+   const u=new THREE.Vector3(first.x-center.x,first.y-center.y,0);
+   const v=new THREE.Vector3(second.x-center.x,second.y-center.y,0);
+   if(u.lengthSq()<.0001||v.lengthSq()<.0001)continue;
+   u.normalize();v.normalize();
+   const alignment=u.dot(v);
+   if(alignment>-.15)continue;
+   const perpendicular=new THREE.Vector3(-u.y,u.x,0);
+   if(perpendicular.lengthSq()<.0001)perpendicular.set(0,1,0);
+   perpendicular.normalize();
+   const push=perpendicular.multiplyScalar(.035*(-alignment-.15));
+   const firstRoot=componentOf.get(first),secondRoot=componentOf.get(second);
+   const firstArm=new THREE.Vector3(first.x,first.y,first.z||0).sub(centers.get(firstRoot));
+   const secondArm=new THREE.Vector3(second.x,second.y,second.z||0).sub(centers.get(secondRoot));
+   const centerArm=new THREE.Vector3(center.x,center.y,center.z||0).sub(centers.get(centerRoot));
+   forces.get(firstRoot).add(push);
+   torques.get(firstRoot).add(new THREE.Vector3().crossVectors(firstArm,push));
+   forces.get(secondRoot).add(push);
+   torques.get(secondRoot).add(new THREE.Vector3().crossVectors(secondArm,push));
+   forces.get(centerRoot).addScaledVector(push,-2);
+   torques.get(centerRoot).add(new THREE.Vector3().crossVectors(centerArm,push.clone().multiplyScalar(-2)));
+  }
+ }
  for(const [root,members] of components){
   const force=forces.get(root),mass=Math.max(1,members.length);
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
