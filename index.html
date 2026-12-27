@@ -331,34 +331,19 @@ function applyIonicForces(){
   const speed=Math.hypot(root.vx,root.vy,root.vz);
   const maxSpeed=ionicRoots.has(root)?.38:.075;
   if(speed>maxSpeed){root.vx*=maxSpeed/speed;root.vy*=maxSpeed/speed;root.vz*=maxSpeed/speed}
-  const angular=torques.get(root),inertia=inertias.get(root);
-  let wx=members.reduce((sum,a)=>sum+(a.wx||0),0)/members.length;
-  let wy=members.reduce((sum,a)=>sum+(a.wy||0),0)/members.length;
-  let wz=members.reduce((sum,a)=>sum+(a.wz||0),0)/members.length;
-  wx+=angular.x/inertia*.12;
-  wy+=angular.y/inertia*.12;
-  wz+=angular.z/inertia*.12;
-  wx*=.86;wy*=.86;wz*=.86;
-  const angularSpeed=Math.hypot(wx,wy,wz),maxAngularSpeed=.075;
-  if(angularSpeed>maxAngularSpeed){wx*=maxAngularSpeed/angularSpeed;wy*=maxAngularSpeed/angularSpeed;wz*=maxAngularSpeed/angularSpeed}
-  members.forEach(a=>{a.wx=wx;a.wy=wy;a.wz=wz});
+  // Ionic forces should translate connected groups, not inject free spin.
+  members.forEach(a=>{a.wx=0;a.wy=0;a.wz=0});
  }
  // Translate and rotate each connected ionic/covalent component as one rigid group.
  for(const [root,members] of components){
   const dx=root.vx,dy=root.vy,dz=root.vz;
   const center=centers.get(root);
-  const wx=root.wx||0,wy=root.wy||0,wz=root.wz||0;
-  const angularSpeed=Math.hypot(wx,wy,wz);
-  const rotation=angularSpeed>.000001
-   ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(wx,wy,wz).multiplyScalar(1/angularSpeed),angularSpeed)
-   : null;
   members.forEach(a=>{
-   let position=new THREE.Vector3(a.x,a.y,a.z||0).sub(center);
-   if(rotation)position.applyQuaternion(rotation);
-   a.x=center.x+position.x+dx;
-   a.y=center.y+position.y+dy;
-   a.z=center.z+position.z+dz;
+   a.x+=dx;
+   a.y+=dy;
+   a.z=(a.z||0)+dz;
    a.group.position.set(a.x,a.y,a.z);
+   a.wx=0;a.wy=0;a.wz=0;
    if(a!==root){a.vx=dx;a.vy=dy;a.vz=dz}
   });
  }
