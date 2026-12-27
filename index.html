@@ -147,8 +147,8 @@ function undo(){if(!undoStack.length){notify('Nothing to undo');return}const sta
 
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let toastTimer;
 function notify(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
-let viewX=0,viewY=0;
-function moveView(dx,dy){viewX+=dx;viewY+=dy;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0)}
+let viewX=0,viewY=0,targetViewX=0,targetViewY=0;
+function moveView(dx,dy){targetViewX+=dx;targetViewY+=dy}
 function resize(){const w=scene.clientWidth,h=scene.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();camera.lookAt(viewX,viewY,0)}
 new ResizeObserver(resize).observe(scene);resize();
 function def(s){return elements.find(e=>e.s===s)}
@@ -937,10 +937,8 @@ document.addEventListener('keydown',e=>{
  if(active&&(active.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(active.tagName)))return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
-  if(!selected)return;
-  e.preventDefault();const step=e.shiftKey?.8:.2;recordUndo();
-  const group=ionicMode?ionicGroup(selected):connected(selected),dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,dy=e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0;
-  group.forEach(a=>{a.x+=dx;a.y+=dy;a.group.position.set(a.x,a.y,a.z||0)});bonds.forEach(updateBond);return;
+  e.preventDefault();const step=e.shiftKey?1.2:.45;
+  moveView(e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0,e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0);return;
  }
  if(e.key!=='Delete'||e.ctrlKey||e.altKey||e.metaKey)return;
  if(!selected)return;
@@ -1082,7 +1080,7 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   document.getElementById('importButton').onclick=()=>{hideImportSuggestions();importPubChem()};
   
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pendingImport){pendingImport=null;const button=document.getElementById('importButton');button.disabled=false;button.textContent='Import 3D';notify('Import placement cancelled')}});
-  function animate(){requestAnimationFrame(animate);applyIonicForces();settleImportedIonsImmediately();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
+  function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();settleImportedIonsImmediately();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
 </html>
