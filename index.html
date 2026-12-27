@@ -224,12 +224,10 @@ function applyIonicForces(){
  const components=new Map(),componentOf=new Map();
  for(const atom of atoms){
   if(componentOf.has(atom))continue;
-  // Imported structures stay together in ionic mode. Formal charges inside
-  // one imported molecule must not pull its atoms apart or collapse
-  // coordination centers such as Mg inside a chlorophyll ring.
-  const members=ionicMode&&atom.structureId
-   ? [...new Set(atoms.filter(a=>a.structureId===atom.structureId).flatMap(a=>ionicGroup(a)))]
-   : ionicGroup(atom);
+  // Keep covalently connected parts together, but do not merge every
+  // atom from an imported structure: separated ions must still attract.
+  // Ionic bonds are added only when opposite ions actually meet.
+  const members=ionicGroup(atom);
   const root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
   members.forEach(a=>componentOf.set(a,root));components.set(root,members);
  }
