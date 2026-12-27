@@ -210,7 +210,13 @@ function applyIonicForces(){
  const components=new Map(),componentOf=new Map();
  for(const atom of atoms){
   if(componentOf.has(atom))continue;
-  const members=connected(atom),root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
+  // Imported structures stay together in ionic mode. Formal charges inside
+  // one imported molecule must not pull its atoms apart or collapse
+  // coordination centers such as Mg inside a chlorophyll ring.
+  const members=ionicMode&&atom.structureId
+   ? atoms.filter(a=>a.structureId===atom.structureId)
+   : connected(atom);
+  const root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
   members.forEach(a=>componentOf.set(a,root));components.set(root,members);
  }
  const roots=[...components.keys()],forces=new Map(roots.map(root=>[root,new THREE.Vector3()]));
