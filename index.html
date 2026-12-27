@@ -224,7 +224,7 @@ function applyIonicForces(){
  const components=new Map(),componentOf=new Map();
  for(const atom of atoms){
   if(componentOf.has(atom))continue;
-  const members=ionicGroup(atom);
+  const members=connected(atom);
   const root=members.reduce((best,a)=>a.id<best.id?a:best,members[0]);
   members.forEach(a=>componentOf.set(a,root));
   components.set(root,members);
@@ -1266,19 +1266,33 @@ document.getElementById('resonanceShift').onclick=()=>{if(selected)shiftResonanc
   
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pendingImport){pendingImport=null;const button=document.getElementById('importButton');button.disabled=false;button.textContent='Import 3D';notify('Import placement cancelled')}});
   function settleIonicBondDistances(){
- for(const bond of bonds){
-  if(!bond.ionic)continue;
-  const a=bond.a,b=bond.b;
-  const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0));
-  const distance=delta.length();
-  if(distance<.0001)continue;
-  const correction=delta.multiplyScalar((distance-bond.fixedLength)/distance*.5);
-  a.x+=correction.x;a.y+=correction.y;a.z=(a.z||0)+correction.z;
-  b.x-=correction.x;b.y-=correction.y;b.z=(b.z||0)-correction.z;
-  a.group.position.set(a.x,a.y,a.z);b.group.position.set(b.x,b.y,b.z);
+ const ionicBonds=bonds.filter(b=>b.ionic);
+ for(let pass=0;pass<8;pass++){
+  let largestError=0;
+  for(const bond of ionicBonds){
+   const a=bond.a,b=bond.b;
+   const groupA=connected(a),groupB=connected(b);
+   if(groupA.some(atom=>groupB.includes(atom)))continue;
+   const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0));
+   const distance=delta.length();
+   if(distance<.0001)continue;
+   const error=distance-bond.fixedLength;
+   largestError=Math.max(largestError,Math.abs(error));
+   if(Math.abs(error)<.00001)continue;
+   const correction=delta.multiplyScalar(error/distance*.5);
+   groupA.forEach(atom=>{
+    atom.x+=correction.x;atom.y+=correction.y;atom.z=(atom.z||0)+correction.z;
+    atom.group.position.set(atom.x,atom.y,atom.z);
+   });
+   groupB.forEach(atom=>{
+    atom.x-=correction.x;atom.y-=correction.y;atom.z=(atom.z||0)-correction.z;
+    atom.group.position.set(atom.x,atom.y,atom.z);
+   });
+  }
+  if(largestError<.0001)break;
  }
 }
-function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
+function animate(){requestAnimationFrame(animate);viewX+=(targetViewX-viewX)*.14;viewY+=(targetViewY-viewY)*.14;camera.position.x=viewX;camera.position.y=viewY;camera.lookAt(viewX,viewY,0);applyIonicForces();settleIonicBondDistances();bonds.forEach(updateBond);const now=performance.now();atoms.forEach(a=>{positionChargeBadge(a);if(!a.targetFlash)return;const elapsed=now-a.targetFlash.mesh.userData.startedAt;const fadeStart=650,duration=350;if(elapsed>=fadeStart){a.targetFlash.material.opacity=.72*(1-Math.min(1,(elapsed-fadeStart)/duration));a.targetFlash.mesh.scale.setScalar(1+.12*Math.min(1,elapsed/1000))}if(elapsed>=1000){a.group.remove(a.targetFlash.mesh);a.targetFlash.mesh.geometry.dispose();a.targetFlash.material.dispose();a.targetFlash=null}});renderer.render(world,camera)}animate();
 </script>
 </body>
 </html>
