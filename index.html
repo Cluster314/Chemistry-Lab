@@ -858,7 +858,7 @@ function moleculeMolfile(group){
   const part=chargePairs.slice(i,i+8);
   chargeLines.push('M  CHG'+String(part.length).padStart(3)+part.map(x=>String(x.i).padStart(4)+String(x.charge).padStart(4)).join(''));
  }
- return ['Chemistry Lab structure','  ChemistryLab','',String(group.length).padStart(3)+String(localBonds.length).padStart(3)+'  0  0  0  0            999 V2000',...atomLines,...bondLines,...chargeLines,'M  END','$$',''].join('\\n');
+ return ['Chemistry Lab structure','  ChemistryLab','',String(group.length).padStart(3)+String(localBonds.length).padStart(3)+'  0  0  0  0            999 V2000',...atomLines,...bondLines,...chargeLines,'M  END','$$',''].join('\n');
 }
 function scheduleMoleculeName(group){
  const nameBox=document.getElementById('moleculeName');
