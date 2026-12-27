@@ -266,15 +266,31 @@ function applyIonicForces(){
   if(ra===rb)continue;
   const delta=new THREE.Vector3(b.x-a.x,b.y-a.y,(b.z||0)-(a.z||0));
   const distance=delta.length()||.001,dir=delta.multiplyScalar(1/distance);
-  const ionicPair=a.charge&&b.charge&&Math.sign(a.charge)!==Math.sign(b.charge);
-  const min=atomRadius(a)+atomRadius(b)+(ionicPair?.12:NOODLE_LENGTH);
-  const electrostatic=a.charge&&b.charge?.22*a.charge*b.charge/(distance*distance+.8):0;
+  const ionicPair=!!(a.charge&&b.charge);
+  const min=atomRadius(a)+atomRadius(b)+.12;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(distance*distance+.65):0;
-  // Strong short-range repulsion prevents ions from overlapping while
-  // allowing a small displacement to rapidly push the arrangement apart.
-  const contactForce=distance<min?(min-distance)*(ionicPair?1.6:.12):0;
-  const magnitude=-electrostatic-chargeNeutralRepulsion-contactForce;
+  let magnitude;
+  if(ionicPair){
+   // Screened Coulomb attraction/repulsion plus a steep soft-core term.
+   // The soft-core force balances Coulomb attraction at the contact spacing,
+   // giving every unlike-ion neighbor a preferred separation without assigning
+   // a prebuilt lattice or freezing individual pairs into a chain.
+   const chargeProduct=a.charge*b.charge;
+   const softenedDistance=Math.sqrt(distance*distance+.08);
+   const screening=Math.exp(-distance/4);
+   const coulomb= .22*Math.abs(chargeProduct)*screening*(1/(softenedDistance*softenedDistance)+1/(4*softenedDistance));
+   const target=atomRadius(a)+atomRadius(b)+.12;
+   const targetSoft=Math.sqrt(target*target+.08);
+   const targetCoulomb=.22*Math.abs(chargeProduct)*Math.exp(-target/4)*(1/(targetSoft*targetSoft)+1/(4*targetSoft));
+   const compression=Math.min(2.2,target/Math.max(.001,distance));
+   const shortRange=targetCoulomb*Math.pow(compression,8);
+   magnitude=-Math.sign(chargeProduct)*coulomb-shortRange;
+  }else{
+   const contactForce=distance<atomRadius(a)+atomRadius(b)+NOODLE_LENGTH
+    ? (atomRadius(a)+atomRadius(b)+NOODLE_LENGTH-distance)*.12:0;
+   magnitude=-chargeNeutralRepulsion-contactForce;
+  }
   if(!magnitude)continue;
   const force=new THREE.Vector3(dir.x*magnitude,dir.y*magnitude,dir.z*magnitude);
   forces.get(ra).add(force);
