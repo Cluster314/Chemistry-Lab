@@ -300,6 +300,10 @@ function applyIonicForces(){
   torques.get(ra).add(new THREE.Vector3().crossVectors(armA,force));
   torques.get(rb).add(new THREE.Vector3().crossVectors(armB,force.clone().negate()));
  }
+ const chargedCenters=[...ionicRoots].filter(root=>centers.has(root)).map(root=>centers.get(root));
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ chargedCenters.forEach(p=>{minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y)});
+ const lateralAxis=(maxX-minX)>=(maxY-minY)?'y':'x';
  for(const [root,members] of components){
   const force=forces.get(root),mass=Math.max(1,members.length);
   // Tiny out-of-sync thermal motion breaks perfectly straight, symmetric ion rows.
@@ -310,6 +314,16 @@ function applyIonicForces(){
    force.x+=Math.sin(phase)*.012;
    force.y+=Math.cos(phase*1.071)*.04;
    force.z+=Math.sin(phase*.913)*.004;
+   // Amplify even tiny transverse offsets between nearby ions. This makes a perfectly
+   // straight row unstable, allowing the alternating lattice to buckle into 2D.
+   const here=centers.get(root);
+   const neighbors=[...ionicRoots].filter(other=>other!==root&&centers.has(other))
+    .map(other=>({point:centers.get(other),distance:centers.get(other).distanceTo(here)}))
+    .sort((a,b)=>a.distance-b.distance).slice(0,4);
+   if(neighbors.length){
+    const localMean=neighbors.reduce((sum,item)=>sum+item.point[lateralAxis],0)/neighbors.length;
+    force[lateralAxis]+=(here[lateralAxis]-localMean)*3.5;
+   }
   }
   root.vx=(root.vx||0)+force.x/Math.sqrt(mass);
   root.vy=(root.vy||0)+force.y/Math.sqrt(mass);
