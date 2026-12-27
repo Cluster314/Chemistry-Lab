@@ -874,7 +874,7 @@ function scheduleMoleculeName(group){
  namingKey=key;clearTimeout(namingTimer);
  if(namingCache.has(key)){
   const cached=namingCache.get(key);
-  nameBox.textContent=cached?.common&&cached?.iupac?cached.common+'\\n'+cached.iupac:(cached?.iupac||'Name not found in PubChem');
+  nameBox.textContent=cached?.common&&cached?.iupac?cached.common+'\n'+cached.iupac:(cached?.iupac||'Name not found in PubChem');
   nameBox.style.display='block';return;
  }
  nameBox.textContent='Identifying molecule…';nameBox.style.display='block';
@@ -905,7 +905,7 @@ function scheduleMoleculeName(group){
    const names={common,iupac};
    namingCache.set(key,names);
    if(request===namingRequest&&key===namingKey&&selected&&connected(selected).length===local.length){
-    nameBox.textContent=common&&iupac?common+'\\n'+iupac:(iupac||common||'Name not found in PubChem');
+    nameBox.textContent=common&&iupac?common+'\n'+iupac:(iupac||common||'Name not found in PubChem');
     nameBox.style.display='block';
    }
   }catch(error){
