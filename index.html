@@ -270,7 +270,7 @@ function applyIonicForces(){
   const min=atomRadius(a)+atomRadius(b)+(ionicPair?.12:NOODLE_LENGTH);
   const isImportedPair=importedIonicBonds.some(bond=>(bond.a===a&&bond.b===b)||(bond.a===b&&bond.b===a));
   if(isImportedPair)continue;
-  const electrostatic=a.charge&&b.charge?.012*a.charge*b.charge/(distance*distance+1.2):0;
+  const electrostatic=a.charge&&b.charge?.065*a.charge*b.charge/(distance*distance+.8):0;
   const chargeNeutralRepulsion=neutralRepulsionPairs.has(a.id+':'+b.id)||neutralRepulsionPairs.has(b.id+':'+a.id)
    ? .02*Math.max(1,Math.abs(a.charge||b.charge))/(distance*distance+.65):0;
   const contactForce=distance<min?(min-distance)*.12:0;
